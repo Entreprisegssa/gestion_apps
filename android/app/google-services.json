@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "216216963864",
+    "project_id": "gestion-selling-app",
+    "storage_bucket": "gestion-selling-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:216216963864:android:f8dd6818dbfd83f6742c6d",
+        "android_client_info": {
+          "package_name": "com.gssa.gestion_apps"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBsQxKJRocoNPK-CJy9x3Gv0SEROASYGUA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,1461 @@
+import 'dart:ui';
+import 'dart:math';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import 'package:gestion_apps/com%20deux/data%20com%202/class_ajustement_com2.dart' as AjustementClasses;
+import 'package:gestion_apps/com%20deux/data%20com%202/class_et_paramtre_com2.dart';
+import 'package:gestion_apps/com%20deux/firebasedata%20com%202/class_produitscom2.dart';
+import 'package:gestion_apps/com%20deux/firebasedata%20com%202/donnees_produits_magasincom2.dart';
+import 'package:gestion_apps/com%20deux/model_com2/widget_ajustement_com2.dart';
+import 'package:gestion_apps/com%20un/data/magasin_helper.dart';
+
+import 'package:gestion_apps/variable/couleur.dart';
+
+
+    
+
+class AjustementDeStockProduitTablet extends StatefulWidget {
+  final Function(AjustementClasses.AjustementStockcom2)? onAjustementCreated;
+  final Map<String, dynamic>? userData;
+  final VoidCallback onClose;
+  final EntreeStockcom2? entreeExistante;
+
+  final String? magasinId;
+  final bool showEntreeInfo;
+  const AjustementDeStockProduitTablet(
+      {super.key,
+      this.onAjustementCreated,
+      this.userData,
+      required this.onClose,
+      this.entreeExistante,
+      this.showEntreeInfo = false,
+      this.magasinId});
+
+  @override
+  State<AjustementDeStockProduitTablet> createState() =>
+      _AjustementDeStockProduitTabletState();
+}
+
+class _AjustementDeStockProduitTabletState
+    extends State<AjustementDeStockProduitTablet>
+    with SingleTickerProviderStateMixin {
+  // ===== ANIMATION =====
+  late AnimationController _animationController;
+  late Animation<double> _animation;
+
+  // ===== CONTRÔLEURS =====
+  final TextEditingController _commentairesController = TextEditingController();
+
+  // ===== VARIABLES D'ÉTAT =====
+  List<Produitcom2> _produitsDisponibles = [];
+  List<StockProduitcom2> _produitsEnStock = [];
+  List<AjustementItemSimplecom2> _ajustementItems = [];
+  DateTime? _dateAjustement = DateTime.now();
+  bool _isLoading = false;
+  bool _isCreating = false;
+  String _progressMessage = '';
+  double _progressValue = 0.0;
+
+  // ===== DONNÉES UTILISATEUR =====
+  Map<String, dynamic>? _userData;
+  String? _userId;
+  String? _userName;
+  String? _magasinId;
+  String? _nomMagasin;
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeAnimation();
+    _initializeUserData();
+    _chargerProduitsMagasin();
+
+    if (widget.showEntreeInfo && widget.entreeExistante != null) {
+      _preChargerProduitsFromEntree();
+    }
+  }
+
+  void _initializeAnimation() {
+    _animationController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 300),
+    );
+
+    _animation = Tween<double>(begin: 1.0, end: 0.0).animate(
+        CurvedAnimation(parent: _animationController, curve: Curves.easeInOut));
+
+    _animationController.forward();
+  }
+
+  void _initializeUserData() {
+    _userData = widget.userData;
+    _magasinId = widget.magasinId;
+
+    if (_userData != null) {
+      _userId = _userData!['userId'] ?? _userData!['id'];
+      _userName = _userData!['nom'] ?? _userData!['name'] ?? 'Utilisateur';
+    }
+
+    print('🏪 Ajustement initialisé pour magasin ID: $_magasinId');
+    _loadMagasinName();
+  }
+
+  Future<void> _loadMagasinName() async {
+    if (_magasinId != null) {
+      try {
+        _nomMagasin = await MagasinHelper.getNomMagasin(_magasinId!);
+        print('📛 Nom du magasin récupéré: $_nomMagasin');
+
+        if (mounted) {
+          setState(() {});
+        }
+      } catch (e) {
+        print('❌ Erreur récupération nom magasin: $e');
+        _nomMagasin = 'Magasin $_magasinId';
+        if (mounted) {
+          setState(() {});
+        }
+      }
+    } else {
+      _nomMagasin = 'Magasin Inconnu';
+      if (mounted) {
+        setState(() {});
+      }
+    }
+  }
+
+  Widget _buildInfoEntreeWidget() {
+    final entree = widget.entreeExistante!;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade50,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: _buildInfoItem(
+                  'Numéro facture',
+                  entree.numeroFacture ?? 'Non renseigné',
+                  Icons.receipt_outlined,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: _buildInfoItem(
+                  'Fournisseur',
+                  entree.fournisseur ?? 'Non renseigné',
+                  Icons.person_outline,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _buildInfoItem(
+                  'Date d\'entrée',
+                  '${entree.dateEntree.toDate().day.toString().padLeft(2, '0')}/'
+                      '${entree.dateEntree.toDate().month.toString().padLeft(2, '0')}/'
+                      '${entree.dateEntree.toDate().year}',
+                  Icons.calendar_today_outlined,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: _buildInfoItem(
+                  'Saisi par',
+                  entree.saisiePar ?? 'Inconnu',
+                  Icons.person_pin_outlined,
+                ),
+              ),
+            ],
+          ),
+          if (entree.commentaire != null && entree.commentaire!.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _buildInfoItem(
+              'Commentaire',
+              entree.commentaire!,
+              Icons.comment_outlined,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInfoItem(String label, String value, IconData icon) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 16, color: Colors.grey.shade600),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Colors.grey.shade700,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            color: Colors.black87,
+          ),
+        ),
+      ],
+    );
+  }
+
+  bool _isProductAlreadyAdjusted(String nomProduit) {
+    int count = _ajustementItems
+        .where((item) => item.selectedProduct == nomProduit)
+        .length;
+    return count > 1;
+  }
+
+  void _preChargerProduitsFromEntree() async {
+    while (_produitsDisponibles.isEmpty && _isLoading) {
+      await Future.delayed(const Duration(milliseconds: 100));
+    }
+
+    await _chargerProduitsMagasin();
+  }
+
+  @override
+  void dispose() {
+    _animationController.dispose();
+    _commentairesController.dispose();
+    for (var item in _ajustementItems) {
+      item.dispose();
+    }
+    super.dispose();
+  }
+
+  void _closePanel() {
+    _animationController.reverse().then((_) {
+      widget.onClose();
+    });
+  }
+
+  // ===== CHARGEMENT DES DONNÉES SANS ENTREPRISE =====
+  Future<void> _chargerProduitsMagasin() async {
+    if (_magasinId == null) return;
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      // Charger tous les produits disponibles du magasin
+      QuerySnapshot produitSnapshot = await FirebaseFirestore.instance
+          .collection('magasins')
+          .doc(_magasinId)
+          .collection('produits_com2')
+          .where('isActif', isEqualTo: true)
+          .get();
+
+      _produitsDisponibles = produitSnapshot.docs
+          .map((doc) => Produitcom2.fromMap({
+                'idProduit': doc.id,
+                ...doc.data() as Map<String, dynamic>,
+              }))
+          .toList();
+
+      // Charger les stocks du magasin
+      QuerySnapshot stockSnapshot = await FirebaseFirestore.instance
+          .collection('magasins')
+          .doc(_magasinId)
+          .collection('produits_stock_com2')
+          .get();
+
+      _produitsEnStock = stockSnapshot.docs
+          .map((doc) => StockProduitcom2.fromMap({
+                'idStock': doc.id,
+                ...doc.data() as Map<String, dynamic>,
+              }))
+          .toList();
+
+      _produitsDisponibles.sort((a, b) =>
+          a.nomProduit.toLowerCase().compareTo(b.nomProduit.toLowerCase()));
+      _produitsEnStock.sort((a, b) =>
+          a.nomProduit.toLowerCase().compareTo(b.nomProduit.toLowerCase()));
+
+      print('📦 Produits en stock chargés pour magasin $_magasinId: ${_produitsEnStock.length}');
+
+      setState(() {});
+    } catch (e) {
+      print('❌ Erreur chargement produits magasin: $e');
+      _showErrorMessage('Erreur lors du chargement des produits: $e');
+    } finally {
+      setState(() {
+        _isLoading = false;
+      });
+    }
+  }
+
+  // ===== GESTION DES AJUSTEMENTS =====
+  void _addNewAjustementItem() {
+    final item = AjustementItemSimplecom2(
+      qtyController: TextEditingController(),
+      motifController: TextEditingController(),
+    );
+
+    if (_magasinId != null) {
+      final nomMagasin = _nomMagasin ?? 'Magasin $_magasinId';
+      item.setMagasin(_magasinId!, nomMagasin);
+    }
+
+    setState(() {
+      _ajustementItems.add(item);
+    });
+  }
+
+  void _removeAjustementItem(int index) {
+    setState(() {
+      final item = _ajustementItems.removeAt(index);
+      item.dispose();
+    });
+  }
+
+  num _getStockActuel(String? nomProduit) {
+    if (nomProduit == null) return 0;
+
+    try {
+      final stockProduit = _produitsEnStock.firstWhere(
+        (stock) => stock.nomProduit == nomProduit,
+      );
+      return stockProduit.quantiteEnStock;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  String _getUniteProduit(String? nomProduit) {
+    if (nomProduit == null) return 'Pièce';
+
+    try {
+      final produit = _produitsDisponibles.firstWhere(
+        (p) => p.nomProduit == nomProduit,
+      );
+      return produit.unite ?? 'Pièce';
+    } catch (e) {
+      return 'Pièce';
+    }
+  }
+
+  // ===== VALIDATION =====
+  bool _validateForm() {
+    if (_magasinId == null || _magasinId!.isEmpty) {
+      _showErrorMessage('Erreur: Aucun magasin spécifié pour l\'ajustement');
+      return false;
+    }
+
+    if (_ajustementItems.isEmpty) {
+      _showErrorMessage('Veuillez ajouter au moins un ajustement');
+      return false;
+    }
+
+    for (int i = 0; i < _ajustementItems.length; i++) {
+      final item = _ajustementItems[i];
+
+      if (!item.isValid) {
+        _showErrorMessage(
+            'Veuillez compléter correctement l\'ajustement ligne ${i + 1}');
+        return false;
+      }
+
+      if (item.stockResultant < 0) {
+        _showErrorMessage(
+            'L\'ajustement ligne ${i + 1} génère un stock négatif (${item.stockResultant})');
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  // ===== SAUVEGARDE SIMPLIFIÉE SANS ENTREPRISE =====
+  Future<void> _saveAjustements() async {
+    if (!_validateForm()) return;
+
+    setState(() {
+      _isCreating = true;
+      _progressValue = 0.0;
+      _progressMessage = 'Initialisation...';
+    });
+
+    try {
+      final magasinId = _magasinId ?? widget.magasinId;
+      final nomMagasin = _nomMagasin ?? 'Magasin $magasinId';
+
+      if (magasinId == null || magasinId.isEmpty) {
+        throw Exception('Informations du magasin manquantes pour l\'ajustement');
+      }
+
+      List<Map<String, dynamic>> produitsAjustesData = [];
+
+      for (int i = 0; i < _ajustementItems.length; i++) {
+        final item = _ajustementItems[i];
+
+        _updateProgress(
+            'Préparation ajustement ${i + 1}/${_ajustementItems.length}...',
+            0.3 + (i * 0.2 / _ajustementItems.length));
+
+        final produit = _produitsDisponibles.firstWhere(
+          (p) => p.nomProduit == item.selectedProduct,
+        );
+
+        final mapProduitAjuste = item.toAjustementMap(
+          idProduit: produit.idProduit,
+          marque: produit.marque,
+          modele: produit.modele,
+          categorieNom: produit.categorieNom,
+          imageUrl: produit.imageUrl,
+          description: produit.description,
+        );
+
+        if (mapProduitAjuste != null) {
+          produitsAjustesData.add(mapProduitAjuste);
+        }
+      }
+
+      _updateProgress('Création de l\'ajustement consolidé...', 0.6);
+
+      // Créer l'ajustement consolidé sans entreprise
+      AjustementClasses.AjustementStockcom2 ajustementConsolide;
+
+      if (widget.showEntreeInfo && widget.entreeExistante != null) {
+        if (widget.entreeExistante!.idMagasin != _magasinId) {
+          throw Exception(
+              'L\'entrée sélectionnée n\'appartient pas au magasin $_nomMagasin');
+        }
+
+        ajustementConsolide =
+            AjustementClasses.AjustementStockcom2.creerAjustementDepuisEntree(
+          entreeStock: widget.entreeExistante!,
+          produitsAjustesData: produitsAjustesData,
+          ajustePar: _userName,
+          ajusteParId: _userId,
+          commentaire: _commentairesController.text.trim().isEmpty
+              ? null
+              : _commentairesController.text.trim(),
+          motifGeneral:
+              'Ajustement basé sur le bon d\'entrée ${widget.entreeExistante!.codeEntree} - Magasin $_nomMagasin',
+        );
+      } else {
+        ajustementConsolide =
+            AjustementClasses.AjustementStockcom2.creerAjustementManuel(
+          idMagasin: _magasinId!,
+          nomMagasin: _nomMagasin!,
+          produitsAjustesData: produitsAjustesData,
+          ajustePar: _userName,
+          ajusteParId: _userId,
+          commentaire: _commentairesController.text.trim().isEmpty
+              ? null
+              : _commentairesController.text.trim(),
+          motifGeneral:
+              'Ajustement manuel - ${_ajustementItems.length} produit(s) - Magasin $_nomMagasin',
+        );
+      }
+
+      _updateProgress('Enregistrement dans la base de données...', 0.8);
+
+      final batch = FirebaseFirestore.instance.batch();
+
+      // Enregistrer l'ajustement consolidé dans le magasin
+      final ajustementRef = FirebaseFirestore.instance
+          .collection('magasins')
+          .doc(_magasinId)
+          .collection('ajustements_com2')
+          .doc(ajustementConsolide.idAjustement);
+
+      batch.set(ajustementRef, ajustementConsolide.toMap());
+
+      // Mettre à jour les stocks pour chaque produit
+      for (var produitAjuste in produitsAjustesData) {
+        final stockRef = FirebaseFirestore.instance
+            .collection('magasins')
+            .doc(_magasinId)
+            .collection('produits_stock_com2')
+            .doc(produitAjuste['idProduit']);
+
+        batch.update(stockRef, {
+          'quantiteEnStock': produitAjuste['quantiteApres'],
+          'statut': produitAjuste['quantiteApres'] > 0 ? 'en_stock' : 'rupture',
+          'lastModified': Timestamp.now(),
+          'lastAjustementDate': Timestamp.now(),
+          'lastAjustementCode': ajustementConsolide.codeAjustement,
+          'lastAjustementMagasin': _nomMagasin!,
+        });
+      }
+
+      // Mettre à jour le document du bon d'entrée si applicable
+      if (widget.showEntreeInfo && widget.entreeExistante != null) {
+        final entreeRef = FirebaseFirestore.instance
+            .collection('magasins')
+            .doc(_magasinId)
+            .collection('entrees')
+            .doc(widget.entreeExistante!.idEntree);
+
+        batch.update(entreeRef, {
+          'hasAdjustments': true,
+          'lastAjustementDate': Timestamp.now(),
+          'lastAjustementCode': ajustementConsolide.codeAjustement,
+          'adjustmentCodes':
+              FieldValue.arrayUnion([ajustementConsolide.codeAjustement]),
+        });
+      }
+
+      _updateProgress('Finalisation...', 0.9);
+      await batch.commit();
+
+      _updateProgress('Terminé!', 1.0);
+
+      if (widget.onAjustementCreated != null) {
+        widget.onAjustementCreated!(ajustementConsolide);
+      }
+
+      _resetForm();
+      _showSuccessMessage(
+          'Ajustement créé avec succès: ${ajustementConsolide.nombreProduitsAjustes} produit(s) ajusté(s)');
+
+      Future.delayed(const Duration(seconds: 1), () {
+        _closePanel();
+      });
+    } catch (e) {
+      _showErrorMessage('Erreur lors de la sauvegarde: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isCreating = false;
+          _progressValue = 0.0;
+          _progressMessage = '';
+        });
+      }
+    }
+  }
+
+  // ===== UTILITAIRES =====
+  void _updateProgress(String message, double progress) {
+    if (mounted) {
+      setState(() {
+        _progressMessage = message;
+        _progressValue = progress;
+      });
+    }
+  }
+
+  void _resetForm() {
+    _commentairesController.clear();
+    _dateAjustement = DateTime.now();
+
+    for (var item in _ajustementItems) {
+      item.dispose();
+    }
+    _ajustementItems.clear();
+
+    setState(() {});
+  }
+
+  void _showErrorMessage(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.error_outline, color: Colors.white),
+              const SizedBox(width: 8),
+              Expanded(child: Text(message)),
+            ],
+          ),
+          backgroundColor: Colors.red.shade600,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          duration: const Duration(seconds: 4),
+        ),
+      );
+    }
+  }
+
+  void _showSuccessMessage(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.check_circle_outline, color: Colors.white),
+              const SizedBox(width: 8),
+              Expanded(child: Text(message)),
+            ],
+          ),
+          backgroundColor: Colors.green.shade600,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    }
+  }
+
+  // ===== HEADER FIXE =====
+  Widget _buildFixedHeader() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppColors.orange,
+            AppColors.orange.withOpacity(0.8),
+          ],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.orange.withOpacity(0.3),
+            blurRadius: 12,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  _isCreating ? Icons.hourglass_empty : Icons.tune,
+                  color: Colors.white,
+                  size: 28,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _isCreating
+                          ? 'AJUSTEMENT EN COURS...'
+                          : 'AJUSTEMENT DE STOCK',
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _isCreating
+                          ? _progressMessage
+                          : widget.showEntreeInfo
+                              ? 'Ajustement basé sur une entrée'
+                              : 'Correction et ajustement des stocks',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: Colors.white.withOpacity(0.9),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (_isCreating) ...[
+            const SizedBox(height: 16),
+            Column(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: _progressValue,
+                    backgroundColor: Colors.white.withOpacity(0.3),
+                    valueColor:
+                        const AlwaysStoppedAnimation<Color>(Colors.white),
+                    minHeight: 6,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '${(_progressValue * 100).toInt()}%',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.white.withOpacity(0.9),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSection({
+    required String title,
+    required IconData icon,
+    required List<Widget> children,
+    Widget? trailing,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade200),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.grey.shade50,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(12),
+                topRight: Radius.circular(12),
+              ),
+              border: Border(
+                bottom: BorderSide(color: Colors.grey.shade200),
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColors.orange.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(icon, color: AppColors.orange, size: 20),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
+                  ),
+                ),
+                if (trailing != null) trailing,
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: children,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildResumeAjustements() {
+    if (_ajustementItems.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    int validAjustements =
+        _ajustementItems.where((item) => item.isValid).length;
+    int totalAjustements = _ajustementItems.length;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.only(top: 16),
+      decoration: BoxDecoration(
+        color: validAjustements == totalAjustements
+            ? Colors.green.shade50
+            : Colors.orange.shade50,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: validAjustements == totalAjustements
+              ? Colors.green.shade200
+              : Colors.orange.shade200,
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            validAjustements == totalAjustements
+                ? Icons.check_circle_outline
+                : Icons.warning_amber_outlined,
+            color: validAjustements == totalAjustements
+                ? Colors.green
+                : Colors.orange,
+            size: 20,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              validAjustements == totalAjustements
+                  ? '$totalAjustements ajustement(s) prêt(s) à être enregistré(s)'
+                  : '$validAjustements/$totalAjustements ajustement(s) valide(s)',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: validAjustements == totalAjustements
+                    ? Colors.green.shade700
+                    : Colors.orange.shade700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _animation,
+      builder: (context, child) {
+        return Positioned(
+          top: 0,
+          bottom: 0,
+          right: 0,
+          width: MediaQuery.of(context).size.width * 0.8,
+          child: Transform.translate(
+            offset: Offset(
+              MediaQuery.of(context).size.width * 0.8 * _animation.value,
+              0,
+            ),
+            child: Material(
+              elevation: 16,
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.grey.shade50, Colors.white],
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    _buildFixedHeader(),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Section informations du magasin
+                            if (_isLoading && _produitsDisponibles.isEmpty)
+                              Center(
+                                child: CircularProgressIndicator(
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                      AppColors.orange),
+                                ),
+                              )
+                            else
+                              _buildSection(
+                                title: 'Informations du magasin',
+                                icon: Icons.store,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(16),
+                                    decoration: BoxDecoration(
+                                      color: Colors.blue.shade50,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: Colors.blue.shade200),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(Icons.store, color: Colors.blue.shade600),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                'Magasin actuel',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: Colors.blue.shade700,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                _nomMagasin ?? 'Chargement...',
+                                                style: const TextStyle(
+                                                  fontSize: 16,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: Colors.black87,
+                                                ),
+                                              ),
+                                              if (_magasinId != null)
+                                                Text(
+                                                  'ID: $_magasinId',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    color: Colors.grey.shade600,
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+
+                            // Section informations du bon d'entrée
+                            if (widget.showEntreeInfo &&
+                                widget.entreeExistante != null) ...[
+                              const SizedBox(height: 24),
+                              _buildSection(
+                                title: 'Informations du bon d\'entrée',
+                                icon: Icons.receipt_long_outlined,
+                                trailing: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.orange.withOpacity(0.1),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                        color:
+                                            AppColors.orange.withOpacity(0.3)),
+                                  ),
+                                  child: Text(
+                                    'Bon: ${widget.entreeExistante!.codeEntree}',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.orange,
+                                    ),
+                                  ),
+                                ),
+                                children: [
+                                  _buildInfoEntreeWidget(),
+                                ],
+                              ),
+                            ],
+
+                            // Section produits du bon d'entrée
+                            if (widget.showEntreeInfo &&
+                                widget.entreeExistante != null) ...[
+                              const SizedBox(height: 24),
+                              _buildSection(
+                                title: 'Produits du bon d\'entrée',
+                                icon: Icons.inventory_2_outlined,
+                                trailing: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: Colors.green.withOpacity(0.1),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                        color: Colors.green.withOpacity(0.3)),
+                                  ),
+                                  child: Text(
+                                    '${widget.entreeExistante!.nombreProduits} produit(s)',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.green,
+                                    ),
+                                  ),
+                                ),
+                                children: [
+                                  _buildProduitsEntreeWidget(),
+                                ],
+                              ),
+                            ],
+
+                            const SizedBox(height: 24),
+
+                            // Section ajustements
+                            if (_produitsDisponibles.isNotEmpty)
+                              _buildSection(
+                                title: 'Ajustements de stock',
+                                icon: Icons.tune,
+                                trailing: _ajustementItems.isNotEmpty
+                                    ? Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 12, vertical: 6),
+                                        decoration: BoxDecoration(
+                                          color:
+                                              AppColors.orange.withOpacity(0.1),
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                          border: Border.all(
+                                            color: AppColors.orange
+                                                .withOpacity(0.2),
+                                            width: 1,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          '${_ajustementItems.length} ajustement(s)',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.bold,
+                                            color: AppColors.orange,
+                                          ),
+                                        ),
+                                      )
+                                    : null,
+                                children: [
+                                  Container(
+                                    margin: const EdgeInsets.only(bottom: 16),
+                                    child: ElevatedButton.icon(
+                                      onPressed: _produitsDisponibles.isNotEmpty
+                                          ? _addNewAjustementItem
+                                          : null,
+                                      icon: const Icon(Icons.add,
+                                          color: Colors.white),
+                                      label: const Text(
+                                        "Ajouter un ajustement",
+                                        style: TextStyle(color: Colors.white),
+                                      ),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor:
+                                            _produitsDisponibles.isNotEmpty
+                                                ? AppColors.orange
+                                                : Colors.grey.shade400,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 16,
+                                          vertical: 12,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  if (_ajustementItems.isEmpty)
+                                    Center(
+                                      child: Text(
+                                        "Aucun ajustement ajouté",
+                                        style: TextStyle(
+                                            color: Colors.grey.shade600),
+                                      ),
+                                    )
+                                  else
+                                    ...List.generate(_ajustementItems.length,
+                                        (index) {
+                                      final item = _ajustementItems[index];
+                                      return Container(
+                                        margin:
+                                            const EdgeInsets.only(bottom: 8),
+                                        child: ModelAjustementStockResponsivecom2(
+                                          selectedProduct: item.selectedProduct,
+                                          availableProducts:
+                                              _produitsDisponibles
+                                                  .map((p) => p.nomProduit)
+                                                  .toList(),
+                                          onProductSelected: (product) {
+                                            if (_produitsDisponibles.isEmpty)
+                                              return;
+
+                                            // Vérification des doublons
+                                            bool isDuplicate = false;
+                                            int duplicateIndex = -1;
+
+                                            for (int i = 0;
+                                                i < _ajustementItems.length;
+                                                i++) {
+                                              var otherItem =
+                                                  _ajustementItems[i];
+                                              if (otherItem != item &&
+                                                  otherItem.selectedProduct ==
+                                                      product) {
+                                                isDuplicate = true;
+                                                duplicateIndex = i + 1;
+                                                break;
+                                              }
+                                            }
+
+                                            if (isDuplicate) {
+                                              _showErrorMessage(
+                                                  'Ce produit est déjà présent dans l\'ajustement ligne $duplicateIndex. '
+                                                  'Chaque produit ne peut être ajusté qu\'une seule fois.');
+                                              return;
+                                            }
+
+                                            setState(() {
+                                              item.selectedProduct = product;
+                                              if (product != null) {
+                                                item.unitType =
+                                                    _getUniteProduit(product);
+                                                item.currentStock =
+                                                    _getStockActuel(product);
+                                                item.isAlreadyAdjusted =
+                                                    _isProductAlreadyAdjusted(
+                                                        product);
+                                              }
+                                            });
+                                          },
+                                          unitType: item.unitType,
+                                          currentStock: item.currentStock,
+                                          isAlreadyAdjusted:
+                                              item.isAlreadyAdjusted,
+                                          qtyController: item.qtyController,
+                                          motifController: item.motifController,
+                                          typeAjustement: item.typeAjustement,
+                                          onTypeChanged: (type) {
+                                            setState(() {
+                                              item.typeAjustement = type;
+                                            });
+                                          },
+                                          onDelete: () =>
+                                              _removeAjustementItem(index),
+                                          onChanged: () {
+                                            setState(() {});
+                                          },
+                                          primaryColor: AppColors.orange,
+                                          showPreview: true,
+                                        ),
+                                      );
+                                    }),
+                                  _buildResumeAjustements(),
+                                ],
+                              ),
+
+                            if (_produitsDisponibles.isEmpty && !_isLoading) ...[
+                              const SizedBox(height: 24),
+                              Container(
+                                padding: const EdgeInsets.all(20),
+                                decoration: BoxDecoration(
+                                  color: Colors.orange.shade50,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border:
+                                      Border.all(color: Colors.orange.shade200),
+                                ),
+                                child: Column(
+                                  children: [
+                                    Icon(
+                                      Icons.warning_amber_outlined,
+                                      size: 48,
+                                      color: Colors.orange.shade600,
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      'Aucun produit trouvé dans ce magasin',
+                                      style: TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.orange.shade800,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      'Veuillez d\'abord ajouter des produits au magasin pour pouvoir effectuer des ajustements.',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        color: Colors.orange.shade700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+
+                            const SizedBox(height: 40),
+
+                            // Boutons d'action
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Container(
+                                    height: 56,
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(12),
+                                      color: Colors.grey.shade300,
+                                    ),
+                                    child: Material(
+                                      color: Colors.transparent,
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(12),
+                                        onTap: _isCreating ? null : _closePanel,
+                                        child: const Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            Icon(Icons.close,
+                                                color: Colors.white, size: 24),
+                                            SizedBox(width: 12),
+                                            Text(
+                                              'ANNULER',
+                                              style: TextStyle(
+                                                fontSize: 16,
+                                                fontWeight: FontWeight.bold,
+                                                color: Colors.white,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Container(
+                                    height: 56,
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(12),
+                                      gradient:
+                                          _produitsDisponibles.isNotEmpty &&
+                                                  !_isCreating
+                                              ? LinearGradient(
+                                                  begin: Alignment.topLeft,
+                                                  end: Alignment.bottomRight,
+                                                  colors: [
+                                                    AppColors.orange,
+                                                    AppColors.orange
+                                                        .withOpacity(0.8),
+                                                  ],
+                                                )
+                                              : null,
+                                      color: _produitsDisponibles.isEmpty ||
+                                              _isCreating
+                                          ? Colors.grey.shade400
+                                          : null,
+                                    ),
+                                    child: Material(
+                                      color: Colors.transparent,
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(12),
+                                        onTap:
+                                            _produitsDisponibles.isNotEmpty &&
+                                                    !_isCreating
+                                                ? _saveAjustements
+                                                : null,
+                                        child: Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            if (_isCreating) ...[
+                                              const SizedBox(
+                                                width: 20,
+                                                height: 20,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                  valueColor:
+                                                      AlwaysStoppedAnimation<
+                                                          Color>(Colors.white),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 12),
+                                            ] else ...[
+                                              const Icon(
+                                                Icons.tune,
+                                                color: Colors.white,
+                                                size: 24,
+                                              ),
+                                              const SizedBox(width: 12),
+                                            ],
+                                            Text(
+                                              _isCreating
+                                                  ? 'AJUSTEMENT...'
+                                                  : 'AJUSTER STOCKS',
+                                              style: const TextStyle(
+                                                fontSize: 16,
+                                                fontWeight: FontWeight.bold,
+                                                color: Colors.white,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 24),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildProduitsEntreeWidget() {
+    final produits = widget.entreeExistante!.produits;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.grey.shade50,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        children: [
+          // En-tête du tableau
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.grey.shade100,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(8),
+                topRight: Radius.circular(8),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Expanded(
+                    flex: 3,
+                    child: Text('Produit',
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 12))),
+                const Expanded(
+                    flex: 2,
+                    child: Text('Quantité avant',
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 12))),
+                const Expanded(
+                    flex: 2,
+                    child: Text('Quantité entrée',
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 12))),
+                const Expanded(
+                    flex: 2,
+                    child: Text('Stock actuel',
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 12))),
+              ],
+            ),
+          ),
+          // Liste des produits
+          ...List.generate(produits.length, (index) {
+            final produit = produits[index];
+            final stockActuel = _getStockActuel(produit['nomProduit']);
+
+            return Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(
+                    color: index < produits.length - 1
+                        ? Colors.grey.shade200
+                        : Colors.transparent,
+                  ),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          produit['nomProduit'] ?? 'Produit inconnu',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                        ),
+                        if (produit['marque'] != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            produit['marque'],
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.grey.shade600,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: Text(
+                      '${produit['quantiteAvant']?.toStringAsFixed(0) ?? '0'} ${produit['unite'] ?? ''}',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.green.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        '${produit['quantite']?.toStringAsFixed(0) ?? '0'} ${produit['unite'] ?? ''}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.green,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.blue.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        '${stockActuel.toStringAsFixed(0)} ${produit['unite'] ?? ''}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.blue,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+}

@@ -1,0 +1,1021 @@
+import 'package:flutter/material.dart';
+import 'package:gestion_apps/com%20un/data/class_et_parametre.dart';
+import 'package:gestion_apps/com%20un/firebasedata/Profil_service.dart';
+import 'package:gestion_apps/com%20un/firebasedata/gestionnaire_stock.dart';
+import 'package:gestion_apps/com%20un/firebasedata/service_ajustement.dart';
+import 'package:gestion_apps/com%20un/models/historique_ajustement_bon.dart';
+import 'package:gestion_apps/com%20un/models/model_produit_ajustement.dart';
+import 'package:gestion_apps/com%20un/models/selecteur_bon.dart';
+
+import 'package:intl/intl.dart';
+import 'package:gestion_apps/variable/couleur.dart';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+class RedirectionAjustementStockOrdi extends StatefulWidget {
+  final Map<String, dynamic> userData; // Info de l'utilisateur connecté
+  final String magasinId; // ID du magasin actuel
+  const RedirectionAjustementStockOrdi({
+    Key? key,
+    required this.userData,
+    required this.magasinId,
+  }) : super(key: key);
+
+  @override
+  State<RedirectionAjustementStockOrdi> createState() =>
+      _RedirectionAjustementStockOrdiState();
+}
+
+class _RedirectionAjustementStockOrdiState
+    extends State<RedirectionAjustementStockOrdi> {
+  // Gestionnaires
+  final _gestionnaireAjustement = GestionnaireAjustementBon();
+  final _gestionnaireStock = GestionnaireStock();
+  final TextEditingController motifController = TextEditingController();
+
+// Nous devons initialiser une variable pour stocker le motif sélectionné juste après cette déclaration:
+// Ajoutez cette ligne après la déclaration de motifController
+
+  String? selectedMotif; // Variable locale pour stocker le motif sélectionné
+
+  // Variables d'état
+  List<EntreeEnStock> _entreesStock = [];
+  List<Map<String, dynamic>> _produitsDuBon = [];
+  List<Map<String, dynamic>> _historiqueBon = [];
+  bool _isLoading = true;
+  bool _isAjusting = false;
+  String? _userId;
+  String? _magasinId;
+  EntreeEnStock? _bonSelectionne;
+
+  final ProfilService _profilService = ProfilService();
+  Map<String, bool> _roleFlags = {};
+  bool _isAdmin = false;
+  bool _isGerant = false;
+  bool _isControleur = false;
+  bool _canManageAdjustments = false;
+
+  String _storeName = '';
+  String _userName = '';
+
+  // Liste des motifs d'ajustement prédéfinis
+  final List<String> _motifsAjustement = [
+    'Inventaire physique',
+    'Produits périmés ou endommagés',
+    'Erreur de saisie initiale',
+    'Écart de livraison',
+    'Produits volés ou perdus',
+    'Don ou échantillon',
+    'Ajustement administratif',
+    'Autre motif'
+  ];
+
+// Ajouter cette méthode pour initialiser les infos utilisateur
+  void _initUserInfo() {
+    setState(() {
+      _storeName = widget.userData['store'] ?? '';
+      _userName = widget.userData['nom'] ?? 'Utilisateur';
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _getUserInfos().then((_) => _chargerDonnees());
+    _verifierRole();
+    _initUserInfo();
+  }
+
+  // Vérifier le rôle de l'utilisateur et ses permissions
+  void _verifierRole() async {
+    try {
+      // Récupérer le profil de l'utilisateur connecté
+      var profilResult = await _profilService.getCurrentUserProfile();
+
+      if (profilResult['success'] &&
+          profilResult['data'] != null &&
+          profilResult['data']['roleFlags'] != null) {
+        _roleFlags = Map<String, bool>.from(profilResult['data']['roleFlags']);
+      } else {
+        // Valeurs par défaut si impossible d'obtenir les roleFlags
+        _roleFlags = {
+          'isAdmin': false,
+          'isGerant': false,
+          'isControleur': false,
+          'canManageAdjustments': false,
+        };
+      }
+
+      // Mettre à jour les variables principales
+      setState(() {
+        _isAdmin = _roleFlags['isAdmin'] ?? false;
+        _isControleur = _roleFlags['isControleur'] ?? false;
+        _isGerant = _roleFlags['isGerant'] ?? false;
+        _canManageAdjustments = _roleFlags['canManageAdjustments'] ?? false;
+      });
+
+      // Initialiser la liste locale avec les utilisateurs existants
+      _getUserInfos();
+    } catch (e) {
+      print('Erreur lors de la vérification des rôles: $e');
+      // Charger quand même les données en cas d'erreur
+      _getUserInfos();
+    }
+  }
+
+// Afficher un message quand l'utilisateur n'a pas la permission
+  void _afficherMessagePermission() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content:
+            Text('Vous n\'avez pas les droits pour effectuer cette action'),
+        backgroundColor: Colors.red,
+      ),
+    );
+  }
+
+  // Récupération des informations utilisateur et magasin
+  Future<void> _getUserInfos() async {
+    try {
+      setState(() {
+        _isLoading = true;
+      });
+
+      // Récupérer l'utilisateur connecté
+      final currentUser = FirebaseAuth.instance.currentUser;
+      if (currentUser == null) {
+        throw Exception("Aucun utilisateur connecté");
+      }
+
+      _userId = currentUser.uid;
+
+      // Récupérer les infos utilisateur depuis Firestore
+      final userDoc = await FirebaseFirestore.instance
+          .collection('appsusers')
+          .doc(_userId)
+          .get();
+
+      if (!userDoc.exists) {
+        throw Exception("Profil utilisateur non trouvé");
+      }
+
+      // Récupérer l'ID du magasin actuel
+      final userData = userDoc.data() as Map<String, dynamic>;
+      _magasinId = userData['currentMagasinId'] as String?;
+
+      if (_magasinId == null) {
+        throw Exception("Aucun magasin sélectionné pour cet utilisateur");
+      }
+
+      setState(() {
+        _isLoading = false;
+      });
+    } catch (e) {
+      setState(() {
+        _isLoading = false;
+      });
+
+      _afficherMessageErreur(
+          "Erreur lors de la récupération des informations utilisateur: $e");
+    }
+  }
+
+  // Chargement initial des données
+  Future<void> _chargerDonnees() async {
+    if (_magasinId == null) {
+      _afficherMessageErreur("Aucun magasin sélectionné");
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      // Charger les entrées en stock
+      final entreesStock = await _gestionnaireStock
+          .recupererEntreesEnStockParMagasin(_magasinId!);
+
+      setState(() {
+        _entreesStock = entreesStock;
+        _isLoading = false;
+      });
+    } catch (e) {
+      setState(() {
+        _isLoading = false;
+      });
+
+      _afficherMessageErreur("Erreur lors du chargement des données: $e");
+    }
+  }
+
+  // Sélectionner un bon et charger ses produits et historique
+  Future<void> _selectionnerBon(EntreeEnStock bon) async {
+    if (_magasinId == null) {
+      _afficherMessageErreur("Aucun magasin sélectionné");
+      return;
+    }
+
+    if (bon.id == null || bon.id!.isEmpty) {
+      _afficherMessageErreur("ID du bon invalide");
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _bonSelectionne = bon;
+      _produitsDuBon = [];
+      _historiqueBon = [];
+    });
+
+    try {
+      // Récupérer les détails du bon
+      final bonDetails = await _gestionnaireAjustement.recupererDetailsBon(
+          _magasinId!, bon.id!);
+
+      if (bonDetails == null) {
+        throw Exception("Impossible de récupérer les détails du bon");
+      }
+
+      // Récupérer l'historique des ajustements
+      final historique = await _gestionnaireAjustement
+          .recupererHistoriqueAjustements(_magasinId!, bon.id!);
+
+      setState(() {
+        if (bonDetails.containsKey('produits')) {
+          _produitsDuBon =
+              List<Map<String, dynamic>>.from(bonDetails['produits']);
+        }
+        _historiqueBon = historique;
+        _isLoading = false;
+      });
+    } catch (e) {
+      setState(() {
+        _isLoading = false;
+      });
+
+      _afficherMessageErreur(
+          "Erreur lors du chargement des détails du bon: $e");
+    }
+  }
+
+  // Méthode pour afficher le dialogue d'ajustement
+  void _afficherDialogueAjustement(Map<String, dynamic> produit) {
+    bool canEdit =
+        _isAdmin || _isGerant || _isControleur || _canManageAdjustments;
+
+    if (!canEdit) {
+      _afficherMessagePermission();
+      return;
+    }
+    // Vérification de sécurité
+    if (produit['id'] == null || produit['id'].toString().isEmpty) {
+      _afficherMessageErreur("ID du produit invalide");
+      return;
+    }
+
+    final TextEditingController quantiteController =
+        TextEditingController(text: "0");
+    final TextEditingController motifController = TextEditingController();
+    bool isAddition = true;
+
+    // Vérifier si le produit existe dans le stock global
+    FirebaseFirestore.instance
+        .collection('magasins')
+        .doc(_magasinId)
+        .collection('produits')
+        .doc(produit['id'])
+        .get()
+        .then((document) {
+      if (!document.exists) {
+        Navigator.of(context).pop();
+        _afficherMessageErreur("Ce produit n'existe pas dans le stock global.");
+        return;
+      }
+
+      double stockGlobalActuel = 0;
+      try {
+        if (document.data() != null && document.data()!.containsKey('qte')) {
+          stockGlobalActuel = (document.data()!['qte'] as num).toDouble();
+        }
+      } catch (e) {
+        print("Erreur lors de la récupération du stock global: $e");
+      }
+
+      showDialog(
+        context: context,
+        barrierDismissible: false, // Empêcher la fermeture en cliquant à côté
+        builder: (context) => StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              title: Row(
+                children: [
+                  Icon(
+                    Icons.edit,
+                    color: AppColors.orange,
+                    size: 24,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Ajuster le stock de ${produit['nom'] ?? "Produit"}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Info du produit - montrer à la fois quantité du bon et stock global
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.grey.shade200),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Quantité dans le bon (référence)
+                          Text(
+                            'Quantité dans le bon:',
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: Colors.grey.shade700,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${produit['qte'] ?? 0} ${produit['unite'] ?? ""}',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+
+                          // Stock global actuel
+                          Text(
+                            'Stock global actuel:',
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: Colors.blue.shade700,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '$stockGlobalActuel ${produit['unite'] ?? ""}',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.blue.shade800,
+                            ),
+                          ),
+
+                          const SizedBox(height: 8),
+                          if (produit['prixAchat'] != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: AppColors.vert.withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                '${produit['prixAchat']} FCFA',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w500,
+                                  color: AppColors.vert,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    // Type d'ajustement (Ajouter/Retirer)
+                    const Text(
+                      'Type d\'ajustement du stock:',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () {
+                              setDialogState(() {
+                                isAddition = true;
+                              });
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              decoration: BoxDecoration(
+                                color: isAddition
+                                    ? Colors.green.withOpacity(0.2)
+                                    : Colors.grey.withOpacity(0.1),
+                                borderRadius: const BorderRadius.only(
+                                  topLeft: Radius.circular(8),
+                                  bottomLeft: Radius.circular(8),
+                                ),
+                                border: Border.all(
+                                  color: isAddition
+                                      ? Colors.green
+                                      : Colors.grey.withOpacity(0.3),
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.add_circle,
+                                    color:
+                                        isAddition ? Colors.green : Colors.grey,
+                                    size: 16,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'Ajouter au stock',
+                                    style: TextStyle(
+                                      color: isAddition
+                                          ? Colors.green
+                                          : Colors.grey,
+                                      fontWeight: isAddition
+                                          ? FontWeight.bold
+                                          : FontWeight.normal,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () {
+                              setDialogState(() {
+                                isAddition = false;
+                              });
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              decoration: BoxDecoration(
+                                color: !isAddition
+                                    ? Colors.red.withOpacity(0.2)
+                                    : Colors.grey.withOpacity(0.1),
+                                borderRadius: const BorderRadius.only(
+                                  topRight: Radius.circular(8),
+                                  bottomRight: Radius.circular(8),
+                                ),
+                                border: Border.all(
+                                  color: !isAddition
+                                      ? Colors.red
+                                      : Colors.grey.withOpacity(0.3),
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.remove_circle,
+                                    color:
+                                        !isAddition ? Colors.red : Colors.grey,
+                                    size: 16,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'Retirer du stock',
+                                    style: TextStyle(
+                                      color: !isAddition
+                                          ? Colors.red
+                                          : Colors.grey,
+                                      fontWeight: !isAddition
+                                          ? FontWeight.bold
+                                          : FontWeight.normal,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+
+                    // Quantité
+                    TextField(
+                      controller: quantiteController,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: 'Quantité',
+                        hintText:
+                            'Entrez la quantité à ${isAddition ? 'ajouter au' : 'retirer du'} stock',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        prefixIcon: const Icon(Icons.edit),
+                        suffixText: produit['unite'] ?? "",
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: BorderSide(
+                            color: isAddition ? Colors.green : Colors.red,
+                            width: 2,
+                          ),
+                        ),
+                      ),
+                      onChanged: (value) {
+                        // Validation en temps réel
+                        final parsedValue = double.tryParse(value);
+                        if (parsedValue != null && parsedValue < 0) {
+                          quantiteController.text = "0";
+                        }
+
+                        // Si c'est une diminution, vérifier que la quantité ne dépasse pas le stock global
+                        if (!isAddition &&
+                            parsedValue != null &&
+                            parsedValue > stockGlobalActuel) {
+                          setDialogState(() {
+                            quantiteController.text =
+                                stockGlobalActuel.toString();
+                          });
+                        }
+                      },
+                    ),
+
+                    if (!isAddition)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Maximum: $stockGlobalActuel ${produit['unite'] ?? ""}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey.shade600,
+                            fontStyle: FontStyle.italic,
+                          ),
+                        ),
+                      ),
+
+                    const SizedBox(height: 16),
+
+                    // Motif
+                    // Et remplacez-la par ce code:
+                    const Text(
+                      'Motif de l\'ajustement:',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+// Dropdown pour sélectionner un motif prédéfini
+                    Container(
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.grey.shade400),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          isExpanded: true,
+                          hint: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Row(
+                              children: [
+                                Icon(Icons.category,
+                                    color: Colors.grey.shade600),
+                                const SizedBox(width: 8),
+                                Text('Sélectionnez un motif',
+                                    style:
+                                        TextStyle(color: Colors.grey.shade600)),
+                              ],
+                            ),
+                          ),
+                          value:
+                              _motifsAjustement.contains(motifController.text)
+                                  ? motifController.text
+                                  : null,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          borderRadius: BorderRadius.circular(8),
+                          items: _motifsAjustement.map((String motif) {
+                            return DropdownMenuItem<String>(
+                              value: motif,
+                              child: Text(
+                                motif,
+                                style: const TextStyle(fontSize: 15),
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: (String? newValue) {
+                            setDialogState(() {
+                              motifController.text = newValue ?? '';
+                              selectedMotif =
+                                  newValue; // Mettre à jour la variable locale
+                            });
+                          },
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    // Note explicative
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.yellow.shade50,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.yellow.shade300),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.info_outline,
+                            color: Colors.amber.shade800,
+                            size: 18,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Cette opération ajustera le stock global sans modifier la quantité dans le bon.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.amber.shade900,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                  },
+                  child: const Text(
+                    'Annuler',
+                    style: TextStyle(
+                      color: Colors.grey,
+                    ),
+                  ),
+                ),
+                ElevatedButton(
+                  onPressed: () async {
+                    // Validation
+                    if (motifController.text.trim().isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Veuillez indiquer un motif'),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                      return;
+                    }
+
+                    final quantite = double.tryParse(quantiteController.text);
+                    if (quantite == null || quantite <= 0) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Veuillez entrer une quantité valide'),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                      return;
+                    }
+
+                    // Vérifier que la quantité à retirer ne dépasse pas le stock global
+                    if (!isAddition && quantite > stockGlobalActuel) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                              'Vous ne pouvez pas retirer plus que le stock disponible ($stockGlobalActuel)'),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                      return;
+                    }
+
+                    // Fermer la boîte de dialogue
+                    Navigator.of(context).pop();
+
+                    // Effectuer l'ajustement
+                    await _appliquerAjustement(
+                      produit['id'],
+                      quantite,
+                      isAddition,
+                      motifController.text.trim(),
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isAddition ? Colors.green : Colors.red,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 10),
+                  ),
+                  child: Text(
+                    isAddition ? 'Ajouter au stock' : 'Retirer du stock',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+    }).catchError((error) {
+      _afficherMessageErreur(
+          "Erreur lors de la vérification du stock global: $error");
+    });
+  }
+
+  // Méthode pour appliquer l'ajustement
+  // Méthode pour appliquer l'ajustement
+  Future<void> _appliquerAjustement(
+      String produitId, double quantite, bool isAddition, String motif) async {
+    // Vérification des paramètres d'entrée
+    if (produitId.isEmpty) {
+      _afficherMessageErreur("ID du produit invalide");
+      return;
+    }
+
+    if (quantite <= 0) {
+      _afficherMessageErreur("La quantité doit être supérieure à zéro");
+      return;
+    }
+
+    if (motif.trim().isEmpty) {
+      _afficherMessageErreur("Le motif ne peut pas être vide");
+      return;
+    }
+
+    if (_bonSelectionne == null || _userId == null || _magasinId == null) {
+      _afficherMessageErreur("Informations manquantes pour l'ajustement");
+      return;
+    }
+
+    if (_bonSelectionne!.id == null || _bonSelectionne!.id!.isEmpty) {
+      _afficherMessageErreur("ID du bon invalide");
+      return;
+    }
+
+    // Vérifiez directement le paramètre motif à la place
+    if (!_motifsAjustement.contains(motif)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Motif non valide'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _isAjusting = true;
+    });
+
+    try {
+      // Trouver le produit dans la liste du bon (pour référence seulement)
+      Map<String, dynamic>? produit;
+      try {
+        for (var p in _produitsDuBon) {
+          if (p['id'] == produitId) {
+            produit = Map<String, dynamic>.from(p);
+            break;
+          }
+        }
+      } catch (e) {
+        _afficherMessageErreur("Erreur lors de la recherche du produit: $e");
+        setState(() {
+          _isAjusting = false;
+        });
+        return;
+      }
+
+      if (produit == null) {
+        _afficherMessageErreur("Produit non trouvé dans le bon sélectionné");
+        setState(() {
+          _isAjusting = false;
+        });
+        return;
+      }
+
+      // Vérification des propriétés du produit
+      if (!produit.containsKey('qte')) {
+        _afficherMessageErreur("Propriété 'qte' manquante dans le produit");
+        setState(() {
+          _isAjusting = false;
+        });
+        return;
+      }
+
+      // Récupérer la quantité actuelle du produit dans le bon (pour référence)
+      double qteReference;
+      try {
+        qteReference = (produit['qte'] as num).toDouble();
+      } catch (e) {
+        _afficherMessageErreur(
+            "Erreur de conversion de la quantité de référence: $e");
+        setState(() {
+          _isAjusting = false;
+        });
+        return;
+      }
+
+      // Calculer la nouvelle quantité théorique (bien que la quantité du bon ne sera pas modifiée)
+      // Cette quantité est utilisée pour le calcul de la différence à appliquer au stock global
+      final double nouvelleQuantite =
+          isAddition ? qteReference + quantite : qteReference - quantite;
+
+      // Empêcher les quantités négatives (pour le calcul)
+      if (nouvelleQuantite < 0) {
+        _afficherMessageErreur("La quantité ne peut pas être négative");
+        setState(() {
+          _isAjusting = false;
+        });
+        return;
+      }
+
+      // Effectuer l'ajustement (qui ne modifiera que le stock global)
+      bool success = false;
+      try {
+        success = await _gestionnaireAjustement.ajusterProduitBon(
+            _magasinId!,
+            _bonSelectionne!.id!,
+            userName: _userName,
+            storeName: _storeName,
+            produitId,
+            nouvelleQuantite, // Cette valeur sert juste à calculer la différence
+            motif,
+            _userId!);
+      } catch (e) {
+        _afficherMessageErreur("Erreur lors de l'ajustement: $e");
+        setState(() {
+          _isAjusting = false;
+        });
+        return;
+      }
+
+      if (success) {
+        try {
+          // Recharger les données du bon et l'historique
+          await _selectionnerBon(_bonSelectionne!);
+
+          // Afficher un message de succès
+          String unite =
+              produit.containsKey('unite') ? produit['unite'] as String : "";
+
+          // Important : réinitialiser _isAjusting même en cas de succès
+          setState(() {
+            _isAjusting = false;
+          });
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(isAddition
+                  ? 'Ajout de $quantite $unite au stock effectué avec succès'
+                  : 'Retrait de $quantite $unite du stock effectué avec succès'),
+              backgroundColor: Colors.green,
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        } catch (e) {
+          // Même si l'ajustement a réussi, une erreur lors du rechargement des données
+          // ne devrait pas être considérée comme un échec complet
+          _afficherMessageErreur(
+              "Ajustement réussi mais erreur lors du rechargement des données: $e");
+          setState(() {
+            _isAjusting = false;
+          });
+        }
+      } else {
+        setState(() {
+          _isAjusting = false;
+        });
+        _afficherMessageErreur("Échec de l'ajustement. Veuillez réessayer.");
+      }
+    } catch (e) {
+      setState(() {
+        _isAjusting = false;
+      });
+      _afficherMessageErreur("Erreur générale lors de l'ajustement: $e");
+    }
+  }
+
+  // Afficher un message d'erreur
+  void _afficherMessageErreur(String message) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(message),
+      backgroundColor: Colors.red,
+      duration: const Duration(seconds: 3),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Formater la date pour l'affichage
+    String dateFormatee = '';
+    if (_bonSelectionne != null && _bonSelectionne!.dateLivraison != null) {
+      try {
+        if (_bonSelectionne!.dateLivraison is Timestamp) {
+          final date = (_bonSelectionne!.dateLivraison as Timestamp).toDate();
+          dateFormatee = DateFormat('dd/MM/yyyy').format(date);
+        }
+      } catch (e) {
+        print('Erreur lors du formatage de la date: $e');
+      }
+    }
+
+    return Scaffold(
+      body: _isLoading && _entreesStock.isEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : Column(
+              children: [
+                // Sélecteur de bon
+                Padding(
+                  padding: const EdgeInsets.only(right: 600),
+                  child: SelecteurBonStock(
+                    bons: _entreesStock,
+                    selectedBon: _bonSelectionne,
+                    onBonSelected: _selectionnerBon,
+                    hint: 'Sélectionner un bon d\'entrée en stock',
+                    prefixIconColor: AppColors.orange,
+                    suffixIconColor: AppColors.vert,
+                    borderRadius: BorderRadius.circular(12),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 14),
+                  ),
+                ),
+
+                // Contenu principal - Produits et Historique
+                Expanded(
+                  child: _bonSelectionne == null
+                      ? const Center(
+                          child: Text(
+                              'Sélectionnez un bon pour voir ses produits'),
+                        )
+                      : Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Partie gauche - Liste des produits
+                            Expanded(
+                              flex: 1,
+                              child: ModelListeProduitAjustement(
+                                produits: _produitsDuBon,
+                                onAjusterTap: _afficherDialogueAjustement,
+                                bonNumero: _bonSelectionne?.numBon,
+                                fournisseur: _bonSelectionne?.fournisseur,
+                                dateCreation: dateFormatee,
+                                isLoading: _isLoading || _isAjusting,
+                              ),
+                            ),
+
+                            // Séparateur vertical
+                            Container(
+                              width: 1,
+                              color: Colors.grey.shade300,
+                            ),
+
+                            // Partie droite - Historique des ajustements
+                            Expanded(
+                              flex: 1,
+                              child: ModelHistoriqueAjustement(
+                                ajustements: _historiqueBon,
+                                isLoading: _isLoading || _isAjusting,
+                              ),
+                            ),
+                          ],
+                        ),
+                ),
+              ],
+            ),
+    );
+  }
+}
