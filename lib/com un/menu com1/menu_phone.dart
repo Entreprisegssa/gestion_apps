@@ -40,7 +40,7 @@ class _MenuPhoneState extends State<MenuPhone> {
   String? _currentSelectedRoute;
   // ScrollController pour le menu
   final ScrollController _menuScrollController = ScrollController();
-// Dans la classe _MenuOrdiTabletState, ajoutez :
+  // Dans la classe _MenuOrdiTabletState, ajoutez :
   bool _isLoadingTutorial = false;
   bool _hasFinalMessageBeenShown = false;
 
@@ -64,8 +64,8 @@ class _MenuPhoneState extends State<MenuPhone> {
     'notification': GlobalKey(debugLabel: 'tutorial_notification'),
     'profile': GlobalKey(debugLabel: 'tutorial_profile'),
     'profileDrawer': GlobalKey(
-        debugLabel:
-            'tutorial_profileDrawer'), // Distinguer le profil de l'AppBar du profil du Drawer
+      debugLabel: 'tutorial_profileDrawer',
+    ), // Distinguer le profil de l'AppBar du profil du Drawer
     'adminDashboard': GlobalKey(debugLabel: 'tutorial_adminDashboard'),
     'statistics': GlobalKey(debugLabel: 'tutorial_statistics'),
     'productRapport': GlobalKey(debugLabel: 'tutorial_productRapport'),
@@ -89,7 +89,8 @@ class _MenuPhoneState extends State<MenuPhone> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         setState(() {
-          _currentSelectedRoute = ModalRoute.of(context)?.settings.name ??
+          _currentSelectedRoute =
+              ModalRoute.of(context)?.settings.name ??
               GoRouter.of(context).routeInformationProvider?.value?.location ??
               '';
         });
@@ -115,7 +116,7 @@ class _MenuPhoneState extends State<MenuPhone> {
     super.dispose();
   }
 
-// Méthode appelée lors du changement d'environnement
+  // Méthode appelée lors du changement d'environnement
   void _handleEnvironmentChanged() {
     if (mounted) {
       // Optionnel : recharger le profil ou effectuer d'autres actions
@@ -123,7 +124,7 @@ class _MenuPhoneState extends State<MenuPhone> {
     }
   }
 
-// Méthode pour vérifier si l'utilisateur est admin
+  // Méthode pour vérifier si l'utilisateur est admin
 
   // Méthode pour vérifier si le tutoriel doit être affiché et le démarrer
   // Modifiez la fonction _checkAndStartTutorial pour éviter la duplication
@@ -239,8 +240,10 @@ class _MenuPhoneState extends State<MenuPhone> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Tutoriel redémarré',
-                style: TextStyle(color: Colors.white)),
+            content: Text(
+              'Tutoriel redémarré',
+              style: TextStyle(color: Colors.white),
+            ),
             backgroundColor: AppColors.vert,
             duration: Duration(seconds: 2),
           ),
@@ -252,7 +255,10 @@ class _MenuPhoneState extends State<MenuPhone> {
       // En cas d'erreur, essayer au moins le tutoriel simple
       if (mounted) {
         await _tutorialService.startSimpleTutorial(
-            context, _tutorialKeys, _userPermissions);
+          context,
+          _tutorialKeys,
+          _userPermissions,
+        );
       }
     } finally {
       if (mounted) {
@@ -325,8 +331,9 @@ class _MenuPhoneState extends State<MenuPhone> {
           _userPhone = profileData['phone'] ?? "Téléphone non défini";
 
           // Stocker les flags de permissions pour le contrôle d'accès au menu
-          _userPermissions =
-              Map<String, bool>.from(profileData['roleFlags'] ?? {});
+          _userPermissions = Map<String, bool>.from(
+            profileData['roleFlags'] ?? {},
+          );
 
           // Obtenir l'initiale du nom pour l'avatar
           if (_userName.isNotEmpty) {
@@ -586,7 +593,7 @@ class _MenuPhoneState extends State<MenuPhone> {
         );
       }
 
-// Gestion des transferts - pour admin, contrôleur, gérant et ceux qui peuvent gérer les transferts
+      // Gestion des transferts - pour admin, contrôleur, gérant et ceux qui peuvent gérer les transferts
       if (_hasPermission('isAdmin') ||
           _hasPermission('isControleur') ||
           _hasPermission('isGerant')) {
@@ -666,7 +673,7 @@ class _MenuPhoneState extends State<MenuPhone> {
           ),
         );
       }
-      
+
       // Fournisseurs
       if (_hasPermission('isAdmin') ||
           _hasPermission('isControleur') ||
@@ -719,8 +726,8 @@ class _MenuPhoneState extends State<MenuPhone> {
     // Mon Profil - accessible à tous
     items.add(
       _buildMenuItem(
-        key: _tutorialKeys[
-            'profileDrawer'], // Utiliser une clé distincte pour le profil dans le drawer
+        key:
+            _tutorialKeys['profileDrawer'], // Utiliser une clé distincte pour le profil dans le drawer
         context: context,
         icon: Icons.person,
         title: 'Mon Profil',
@@ -782,8 +789,9 @@ class _MenuPhoneState extends State<MenuPhone> {
       key: key,
       margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       decoration: BoxDecoration(
-        color:
-            isSelected ? AppColors.vert.withOpacity(0.1) : Colors.transparent,
+        color: isSelected
+            ? AppColors.vert.withOpacity(0.1)
+            : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         border: isSelected
             ? Border.all(color: AppColors.vert.withOpacity(0.5), width: 1)
@@ -803,7 +811,8 @@ class _MenuPhoneState extends State<MenuPhone> {
             fontSize: 15,
           ),
         ),
-        onTap: onTap ??
+        onTap:
+            onTap ??
             (route != null
                 ? () {
                     // Fermer le drawer si ouvert avant de naviguer
@@ -821,9 +830,7 @@ class _MenuPhoneState extends State<MenuPhone> {
                 : null),
         selected: isSelected,
         selectedTileColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         minLeadingWidth: 0,
         horizontalTitleGap: 12,
         dense: true,
@@ -872,17 +879,13 @@ class _MenuPhoneState extends State<MenuPhone> {
             Padding(
               padding: const EdgeInsets.only(right: 8.0),
               key: _tutorialKeys['magasinSwitcher'],
-              child: MagasinSwitcher(
-                onMagasinChanged: _handleMagasinChanged,
-              ),
+              child: MagasinSwitcher(onMagasinChanged: _handleMagasinChanged),
             ),
 
           // Par ceci :
           Container(
             key: _tutorialKeys['notification'],
-            child: NotificationIconWithBadge(
-              iconColor: AppColors.orange,
-            ),
+            child: NotificationIconWithBadge(iconColor: AppColors.orange),
           ),
         ],
       ),
@@ -895,10 +898,7 @@ class _MenuPhoneState extends State<MenuPhone> {
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [
-                    AppColors.vert,
-                    AppColors.vert.withOpacity(0.7),
-                  ],
+                  colors: [AppColors.vert, AppColors.vert.withOpacity(0.7)],
                 ),
                 boxShadow: [
                   BoxShadow(
@@ -926,9 +926,10 @@ class _MenuPhoneState extends State<MenuPhone> {
                               child: Text(
                                 _userInitial,
                                 style: TextStyle(
-                                    fontSize: 28,
-                                    color: AppColors.vert,
-                                    fontWeight: FontWeight.bold),
+                                  fontSize: 28,
+                                  color: AppColors.vert,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 15),
@@ -948,7 +949,9 @@ class _MenuPhoneState extends State<MenuPhone> {
                                   Container(
                                     margin: const EdgeInsets.only(top: 4),
                                     padding: const EdgeInsets.symmetric(
-                                        horizontal: 8, vertical: 2),
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
                                     decoration: BoxDecoration(
                                       color: Colors.white,
                                       borderRadius: BorderRadius.circular(20),
@@ -979,33 +982,33 @@ class _MenuPhoneState extends State<MenuPhone> {
                       ],
                     ),
             ),
-            // NOUVEAU : Sélecteur d'environnement pour les admins
-            if (_hasPermission('isAdmin'))
-              Container(
-                margin:
-                    const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(left: 4, bottom: 8),
-                      child: Text(
-                        'ENVIRONNEMENT',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.vert,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                    ),
-                    EnvironmentSwitcher(
-                      onEnvironmentChanged: _handleEnvironmentChanged,
-                    ),
-                  ],
-                ),
-              ),
 
+            // // NOUVEAU : Sélecteur d'environnement pour les admins
+            // if (_hasPermission('isAdmin'))
+            //   Container(
+            //     margin:
+            //         const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+            //     child: Column(
+            //       crossAxisAlignment: CrossAxisAlignment.start,
+            //       children: [
+            //         Padding(
+            //           padding: const EdgeInsets.only(left: 4, bottom: 8),
+            //           child: Text(
+            //             'ENVIRONNEMENT',
+            //             style: TextStyle(
+            //               fontSize: 12,
+            //               fontWeight: FontWeight.bold,
+            //               color: AppColors.vert,
+            //               letterSpacing: 1.2,
+            //             ),
+            //           ),
+            //         ),
+            //         EnvironmentSwitcher(
+            //           onEnvironmentChanged: _handleEnvironmentChanged,
+            //         ),
+            //       ],
+            //     ),
+            //   ),
             Expanded(
               child: ListView(
                 key:
@@ -1054,10 +1057,7 @@ class _MenuPhoneState extends State<MenuPhone> {
                       ),
                       Text(
                         'v1.0.0',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey[600],
-                        ),
+                        style: TextStyle(fontSize: 12, color: Colors.grey[600]),
                       ),
                     ],
                   ),
@@ -1076,10 +1076,7 @@ class _MenuPhoneState extends State<MenuPhone> {
               padding: const EdgeInsets.all(16.0),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(16.0),
-                child: Container(
-                  color: Colors.white,
-                  child: widget.child,
-                ),
+                child: Container(color: Colors.white, child: widget.child),
               ),
             ),
           ),

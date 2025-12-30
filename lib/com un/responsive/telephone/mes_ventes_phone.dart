@@ -8,13 +8,12 @@ import 'package:gestion_apps/com%20un/models/model_champs_de_recherche.dart';
 import 'package:gestion_apps/com%20un/models/model_ventes.dart';
 import 'package:gestion_apps/com%20un/responsive/telephone/details_ventes_phone.dart';
 import 'package:gestion_apps/variable/couleur.dart';
-// Importer Utils
 import 'package:intl/intl.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 class MesVentesPhone extends StatefulWidget {
-  final Map<String, dynamic> userData; // Info de l'utilisateur connecté
-  final String magasinId; // ID du magasin actuel
+  final Map<String, dynamic> userData;
+  final String magasinId;
 
   const MesVentesPhone({
     Key? key,
@@ -28,26 +27,20 @@ class MesVentesPhone extends StatefulWidget {
 
 class _MesVentesPhoneState extends State<MesVentesPhone> {
   final ServiceVente _serviceVente = ServiceVente();
-  final ProfilService _profilService =
-      ProfilService(); // Instance du service profil
+  final ProfilService _profilService = ProfilService();
 
   List<Ventes> _ventesAffichees = [];
   bool _isLoading = true;
   String _errorMessage = '';
-  // Variable pour contrôler si le panneau de détails est visible
   bool _detailsVisible = false;
 
-  // Contrôleur pour le champ de recherche
   final TextEditingController _rechercheController = TextEditingController();
 
-  // Vente sélectionnée
   Ventes? _venteSelectionnee;
 
-  // Dates pour le filtre de période
   DateTime? _dateDebut;
   DateTime? _dateFin;
 
-  // Flags de rôle
   Map<String, bool> _roleFlags = {};
   bool _isGerant = false;
   bool _isAdmin = false;
@@ -59,24 +52,21 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
     _verifierRole();
   }
 
-  // Vérifier le rôle de l'utilisateur avec ProfilService
   void _verifierRole() async {
     try {
-      // Vérifier si les roleFlags sont déjà dans les userData
       if (widget.userData.containsKey('roleFlags') &&
           widget.userData['roleFlags'] is Map) {
         _roleFlags = Map<String, bool>.from(widget.userData['roleFlags']);
       } else {
-        // Sinon, utiliser le service pour récupérer le profil avec les roleFlags
         var profilResult = await _profilService.getCurrentUserProfile();
 
         if (profilResult['success'] &&
             profilResult['data'] != null &&
             profilResult['data']['roleFlags'] != null) {
-          _roleFlags =
-              Map<String, bool>.from(profilResult['data']['roleFlags']);
+          _roleFlags = Map<String, bool>.from(
+            profilResult['data']['roleFlags'],
+          );
         } else {
-          // Valeurs par défaut si impossible d'obtenir les roleFlags
           _roleFlags = {
             'isAdmin': false,
             'isGerant': false,
@@ -97,23 +87,19 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
         }
       }
 
-      // Mettre à jour les variables principales
       setState(() {
         _isAdmin = _roleFlags['isAdmin'] ?? false;
         _isGerant = _roleFlags['isGerant'] ?? false;
         _isControleur = _roleFlags['isControleur'] ?? false;
       });
 
-      // Charger les ventes une fois les rôles vérifiés
       _chargerVentes();
     } catch (e) {
       print('Erreur lors de la vérification des rôles: $e');
-      // Charger les ventes même en cas d'erreur
       _chargerVentes();
     }
   }
 
-  // Charger les ventes selon les droits d'accès
   Future<void> _chargerVentes() async {
     setState(() {
       _isLoading = true;
@@ -123,27 +109,23 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
     try {
       String? vendeurId;
 
-      // Si l'utilisateur n'est ni admin ni gérant, alors il ne voit que ses propres ventes
       if (!(_roleFlags['isAdmin'] ?? false) &&
           !(_roleFlags['isGerant'] ?? false) &&
           !(_roleFlags['isControleur'] ?? false)) {
         vendeurId = widget.userData['userId'];
       }
-      // Sinon (admin ou gérant), il voit toutes les ventes (vendeurId reste null)
 
-      // Utiliser ServiceVente pour récupérer l'historique
       var result = await _serviceVente.getHistoriqueVentes(
         widget.magasinId,
         dateDebut: _dateDebut,
         dateFin: _dateFin,
         vendeurId: vendeurId,
-        limit: 100, // Ajustez selon vos besoins
+        limit: 100,
       );
 
       List<Ventes> ventes = [];
 
       for (var venteData in result) {
-        // Vérifier que ce n'est pas un message d'erreur
         if (venteData.containsKey('error')) {
           setState(() {
             _errorMessage = venteData['message'] ?? 'Erreur inconnue';
@@ -151,37 +133,45 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
           continue;
         }
 
-        // Convertir les données Firestore en objets Ventes
         List<ModelProduitVentes> produits = [];
 
         if (venteData.containsKey('produits') &&
             venteData['produits'] is List) {
           for (var produitData in venteData['produits']) {
-            produits.add(ModelProduitVentes(
-              idProduit: produitData['idProduit'] ?? '',
-              nomProduit: produitData['nomProduit'] ?? '',
-              unite: produitData['unite'] ?? '',
-              qteProduit: produitData['qteProduit'] ?? 0,
-              prixVente: produitData['prixVente'] ?? 0,
-              prixAchat: produitData['prixAchat'] ?? 0,
-              prixTotalProduit: produitData['prixTotalProduit'] ?? 0,
-            ));
+            produits.add(
+              ModelProduitVentes(
+                idProduit: produitData['idProduit'] ?? '',
+                nomProduit: produitData['nomProduit'] ?? '',
+                unite: produitData['unite'] ?? '',
+                qteProduit: produitData['qteProduit'] ?? 0,
+                prixVente: produitData['prixVente'] ?? 0,
+                prixAchat: produitData['prixAchat'] ?? 0,
+                prixTotalProduit: produitData['prixTotalProduit'] ?? 0,
+              ),
+            );
           }
         }
 
-        ventes.add(Ventes(
-          idVente: venteData['idVente'] ?? venteData['id'] ?? '',
-          totalVente: venteData['totalVente'] ?? 0,
-          date: venteData['date'] is Timestamp
-              ? venteData['date'].toDate()
-              : DateTime.now(),
-          idMagasin: venteData['idMagasin'] ?? '',
-          idVendeur: venteData['idVendeur'] ?? '',
-          nomVendeur: venteData['nomVendeur'] ?? '',
-          produits: produits,
-          monnaie: venteData['monnaie'] ?? 0,
-          montantVerse: venteData['montantVerse'] ?? 0,
-        ));
+        ventes.add(
+          Ventes(
+            idVente: venteData['idVente'] ?? venteData['id'] ?? '',
+            totalVente: venteData['totalVente'] ?? 0,
+            date: venteData['date'] is Timestamp
+                ? venteData['date'].toDate()
+                : DateTime.now(),
+            idMagasin: venteData['idMagasin'] ?? '',
+            idVendeur: venteData['idVendeur'] ?? '',
+            nomVendeur: venteData['nomVendeur'] ?? '',
+            produits: produits,
+            monnaie: venteData['monnaie'] ?? 0,
+            montantVerse: venteData['montantVerse'] ?? 0,
+            // Charger les informations du client
+            idClient: venteData['idClient'],
+            nomClient: venteData['nomClient'],
+            contactClient: venteData['contactClient'],
+            avecClient: venteData['avecClient'] ?? false,
+          ),
+        );
       }
 
       setState(() {
@@ -206,28 +196,34 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
   }
 
   void _appliquerRechercheTextuelle() {
-    // Cette méthode s'appliquera aux données déjà chargées
     final String requete = _rechercheController.text.toLowerCase();
 
     if (requete.isEmpty) {
-      // Recharger simplement les ventes avec les autres filtres
       _chargerVentes();
       return;
     }
 
-    // Filtrer localement les ventes déjà chargées
     setState(() {
       _ventesAffichees = _ventesAffichees.where((vente) {
-        // Recherche dans ID, vendeur, montant
         bool matchID = vente.idVente.toLowerCase().contains(requete);
         bool matchVendeur = vente.nomVendeur.toLowerCase().contains(requete);
         bool matchMontant = vente.totalVente.toString().contains(requete);
 
-        // Recherche dans les produits
-        bool matchProduit = vente.produits
-            .any((prod) => prod.nomProduit.toLowerCase().contains(requete));
+        bool matchProduit = vente.produits.any(
+          (prod) => prod.nomProduit.toLowerCase().contains(requete),
+        );
 
-        return matchID || matchVendeur || matchMontant || matchProduit;
+        // Recherche dans le nom du client si présent
+        bool matchClient = false;
+        if (vente.nomClient != null && vente.nomClient!.isNotEmpty) {
+          matchClient = vente.nomClient!.toLowerCase().contains(requete);
+        }
+
+        return matchID ||
+            matchVendeur ||
+            matchMontant ||
+            matchProduit ||
+            matchClient;
       }).toList();
     });
   }
@@ -243,21 +239,18 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
   }
 
   void _afficherDetails(Ventes vente) {
-    // Naviguer vers l'écran de détails
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => DetailsVentesPhone(vente: vente),
-      ),
+      MaterialPageRoute(builder: (context) => DetailsVentesPhone(vente: vente)),
     );
   }
 
-  // Afficher un message quand l'utilisateur n'a pas la permission
   void _afficherMessagePermission() {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content:
-            Text('Vous n\'avez pas les droits pour effectuer cette action'),
+        content: Text(
+          'Vous n\'avez pas les droits pour effectuer cette action',
+        ),
         backgroundColor: Colors.red,
       ),
     );
@@ -304,35 +297,14 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
       ),
       body: Column(
         children: [
-          // Barre de filtre et recherche
           Container(
             padding: const EdgeInsets.all(16.0),
             color: Colors.white,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                // Sélecteur de période
                 Row(
                   children: [
-                    // Text(
-                    //   'Période : ',
-                    //   style: TextStyle(
-                    //     fontWeight: FontWeight.w500,
-                    //     color: Colors.grey[700],
-                    //   ),
-                    // ),
-                    // const SizedBox(width: 8),
-                    // SizedBox(
-                    //   width: 200,
-                    //   child: Expanded(
-                    //     child: SelecteurDePeriode(
-                    //       startDate: _dateDebut,
-                    //       endDate: _dateFin,
-                    //       onPeriodSelected: _filtrerParPeriode,
-                    //       selectedColor: AppColors.orange,
-                    //     ),
-                    //   ),
-                    // ),
                     IconButton(
                       icon: const Icon(Icons.refresh),
                       onPressed: _reinitialiserFiltres,
@@ -342,10 +314,9 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
                   ],
                 ),
                 const SizedBox(height: 16),
-                // Champ de recherche unique
                 ModelChampsDeRecherche(
                   controller: _rechercheController,
-                  hintText: 'Rechercher par vendeur, produit...',
+                  hintText: 'Rechercher par vendeur, client, produit...',
                   onChanged: (_) => _appliquerRechercheTextuelle(),
                   backgroundColor: Colors.grey.shade100,
                 ),
@@ -353,14 +324,11 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
             ),
           ),
 
-          // Indicateur de chargement ou message d'erreur
           if (_isLoading)
             Container(
               padding: const EdgeInsets.all(16),
               child: Center(
-                child: CircularProgressIndicator(
-                  color: AppColors.orange,
-                ),
+                child: CircularProgressIndicator(color: AppColors.orange),
               ),
             ),
 
@@ -371,18 +339,11 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      Icons.error_outline,
-                      size: 48,
-                      color: Colors.red[400],
-                    ),
+                    Icon(Icons.error_outline, size: 48, color: Colors.red[400]),
                     const SizedBox(height: 16),
                     Text(
                       _errorMessage,
-                      style: TextStyle(
-                        color: Colors.red[700],
-                        fontSize: 16,
-                      ),
+                      style: TextStyle(color: Colors.red[700], fontSize: 16),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 16),
@@ -401,7 +362,6 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
               ),
             ),
 
-          // Liste des ventes
           if (!_isLoading && _errorMessage.isEmpty)
             Expanded(
               child: _ventesAffichees.isEmpty
@@ -427,7 +387,9 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
                     )
                   : ListView.builder(
                       padding: const EdgeInsets.symmetric(
-                          vertical: 8, horizontal: 16),
+                        vertical: 8,
+                        horizontal: 16,
+                      ),
                       itemCount: _ventesAffichees.length,
                       itemBuilder: (context, index) {
                         final vente = _ventesAffichees[index];
@@ -440,17 +402,15 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
                           devise: 'FCFA',
                           onTap: () => _afficherDetails(vente),
                           onMenuTap: (action) {
-                            // Gérer les actions du menu
                             switch (action) {
                               case 'view':
-                                // Voir les détails
                                 setState(() {
                                   _venteSelectionnee = vente;
                                 });
                                 break;
                               case 'edit':
-                                // Utiliser les roleFlags pour vérifier les permissions
-                                bool canEdit = _roleFlags['isAdmin'] ??
+                                bool canEdit =
+                                    _roleFlags['isAdmin'] ??
                                     false ||
                                         (_roleFlags['isGerant'] != null &&
                                             _roleFlags['isGerant']!) ||
@@ -464,12 +424,11 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
                                 }
                                 break;
                               case 'print':
-                                // Imprimer la facture
                                 _imprimerVente(vente, context);
                                 break;
                               case 'delete':
-                                // Utiliser les roleFlags pour vérifier les permissions
-                                bool canDelete = _roleFlags['isAdmin'] ??
+                                bool canDelete =
+                                    _roleFlags['isAdmin'] ??
                                     false ||
                                         (_roleFlags['isGerant'] != null &&
                                             _roleFlags['isGerant']!) ||
@@ -493,36 +452,30 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
     );
   }
 
-  // Méthode pour modifier une vente
   void _modifierVente(Ventes vente) {
     bool canEdit = _isAdmin || _isGerant;
     if (!canEdit) {
       _afficherMessagePermission();
       return;
     }
-    // Afficher le panneau de modification
+
     showDialog(
       context: context,
       barrierColor: Colors.black54,
       builder: (context) => Stack(
         children: [
-          // Overlay pour fermer le panneau en cliquant à l'extérieur
           GestureDetector(
             onTap: () => Navigator.pop(context),
             child: Container(color: Colors.transparent),
           ),
-          // Le panneau de modification
           PanierModifierVentes(
             vente: vente,
-            width: MediaQuery.of(context).size.width *
-                0.9, // 90% de la largeur pour mobile
-            userData: widget.userData, // Passer les données utilisateur
-            magasinId: widget.magasinId, // Passer l'ID du magasin
+            width: MediaQuery.of(context).size.width * 0.9,
+            userData: widget.userData,
+            magasinId: widget.magasinId,
             onVenteModified: (venteModifiee) async {
-              // Fermer le dialogue
               Navigator.pop(context);
 
-              // Vérifier que venteModifiee n'est pas null et est du bon type
               if (venteModifiee == null || venteModifiee is! Ventes) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
@@ -534,13 +487,11 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
               }
 
               try {
-                // Cast vers Ventes et préparer les données pour la modification
                 final Ventes vente = venteModifiee as Ventes;
                 List<ModelProduitVentes> nouveauxProduits =
                     vente.produits ?? [];
                 num nouveauMontantVerse = vente.montantVerse ?? 0;
 
-                // Afficher indicateur de chargement
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text('Modification en cours...'),
@@ -548,19 +499,21 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
                   ),
                 );
 
-                // Appeler le service de modification
+                // Appel au service avec les informations du client
                 Map<String, dynamic> result = await _serviceVente.modifierVente(
                   venteId: vente.idVente,
                   magasinId: widget.magasinId,
                   nouveauxProduits: nouveauxProduits,
                   montantVerse: nouveauMontantVerse,
                   userData: widget.userData,
+                  // Nouveaux paramètres pour le client
+                  idClient: vente.idClient,
+                  nomClient: vente.nomClient,
+                  contactClient: vente.contactClient,
                 );
 
                 if (result['success']) {
-                  // Rafraîchir les données
                   _chargerVentes();
-                  // Notification de succès
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(result['message']),
@@ -568,7 +521,6 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
                     ),
                   );
                 } else {
-                  // Notification d'erreur
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(result['message']),
@@ -577,11 +529,11 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
                   );
                 }
               } catch (e) {
-                // Gérer les erreurs
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content:
-                        Text('Erreur lors de la modification: ${e.toString()}'),
+                    content: Text(
+                      'Erreur lors de la modification: ${e.toString()}',
+                    ),
                     backgroundColor: Colors.red,
                   ),
                 );
@@ -594,14 +546,13 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
     );
   }
 
-  // Fonction pour afficher la confirmation de suppression d'une vente
   void _showDeleteConfirmation(Ventes vente) {
     bool canEdit = _isAdmin || _isGerant;
     if (!canEdit) {
       _afficherMessagePermission();
       return;
     }
-    // Capture du contexte actuel pour une utilisation sécurisée
+
     final BuildContext currentContext = context;
 
     showDialog(
@@ -611,18 +562,18 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
         title: const Text(
           'Supprimer la vente',
           style: TextStyle(
-              fontWeight: FontWeight.bold, color: AppColors.gris, fontSize: 18),
+            fontWeight: FontWeight.bold,
+            color: AppColors.gris,
+            fontSize: 18,
+          ),
         ),
         content: Container(
           width: MediaQuery.of(dialogContext).size.width * 0.6,
-          constraints: const BoxConstraints(
-            maxWidth: 400,
-          ),
+          constraints: const BoxConstraints(maxWidth: 400),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Contenu existant - aucun changement
               Center(
                 child: Container(
                   width: 70,
@@ -641,14 +592,10 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
               const SizedBox(height: 16),
               const Text(
                 'Êtes-vous sûr de vouloir supprimer cette vente :',
-                style: TextStyle(
-                  fontSize: 16,
-                  color: AppColors.gris,
-                ),
+                style: TextStyle(fontSize: 16, color: AppColors.gris),
               ),
               const SizedBox(height: 8),
 
-              // Détails de la vente
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
@@ -686,6 +633,21 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
                         color: Colors.grey.shade700,
                       ),
                     ),
+                    // Afficher le client si présent
+                    if (vente.nomClient != null && vente.nomClient!.isNotEmpty)
+                      Column(
+                        children: [
+                          const SizedBox(height: 4),
+                          Text(
+                            'Client: ${vente.nomClient}',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: Colors.grey.shade700,
+                            ),
+                          ),
+                        ],
+                      ),
                     const SizedBox(height: 4),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -714,7 +676,6 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
 
               const SizedBox(height: 16),
 
-              // Avertissement
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -736,9 +697,7 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
                     Expanded(
                       child: Text(
                         'Cette vente contient ${vente.produits.length} produit(s). La suppression affectera l\'historique et les statistiques.',
-                        style: const TextStyle(
-                          color: AppColors.gris,
-                        ),
+                        style: const TextStyle(color: AppColors.gris),
                       ),
                     ),
                   ],
@@ -761,7 +720,6 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              // Bouton Annuler
               Expanded(
                 child: TextButton(
                   onPressed: () {
@@ -789,14 +747,10 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
 
               const SizedBox(width: 16),
 
-              // Bouton Supprimer
               Expanded(
                 child: ElevatedButton.icon(
                   onPressed: () {
-                    // Fermer la boîte de dialogue
                     Navigator.pop(dialogContext);
-
-                    // Appeler la méthode améliorée pour supprimer la vente
                     _executeDeleteVente(vente, currentContext);
                   },
                   icon: const Icon(
@@ -838,11 +792,11 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
   }
 
   Future<void> _executeDeleteVente(
-      Ventes vente, BuildContext currentContext) async {
-    // Vérifier si le contexte est toujours valide
+    Ventes vente,
+    BuildContext currentContext,
+  ) async {
     if (!mounted) return;
 
-    // Afficher un dialogue de chargement
     showDialog(
       context: currentContext,
       barrierDismissible: false,
@@ -852,7 +806,7 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
             children: [
               CircularProgressIndicator(color: AppColors.orange),
               const SizedBox(width: 20),
-              const Text("Suppression en cours...")
+              const Text("Suppression en cours..."),
             ],
           ),
         );
@@ -860,33 +814,27 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
     );
 
     try {
-      // Logs de débogage
       print('Suppression de la vente:');
       print('ID Vente: ${vente.idVente}');
       print('ID Magasin: ${widget.magasinId}');
 
-      // Utiliser le nouveau service pour supprimer la vente
       Map<String, dynamic> result = await _serviceVente.supprimerVente(
-          vente.idVente,
-          widget.magasinId,
-          widget.userData // Ajout du paramètre manquant
-          );
+        vente.idVente,
+        widget.magasinId,
+        widget.userData,
+      );
 
-      // Fermer le dialogue de chargement
       if (mounted) {
         Navigator.of(currentContext, rootNavigator: true).pop();
       }
 
-      // Vérifier si le widget est toujours monté
       if (!mounted) return;
 
       print('Résultat: ${result['success']} - ${result['message']}');
 
       if (result['success']) {
-        // Rafraîchir la liste des ventes
         await _chargerVentes();
 
-        // Afficher un message de succès
         ScaffoldMessenger.of(currentContext).showSnackBar(
           SnackBar(
             content: Text(result['message']),
@@ -895,14 +843,12 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
           ),
         );
 
-        // Si la vente sélectionnée est celle supprimée, la déselectionner
         setState(() {
           if (_venteSelectionnee?.idVente == vente.idVente) {
             _venteSelectionnee = null;
           }
         });
       } else {
-        // Afficher le message d'erreur
         ScaffoldMessenger.of(currentContext).showSnackBar(
           SnackBar(
             content: Text(result['message']),
@@ -912,18 +858,14 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
         );
       }
     } catch (e) {
-      // Fermer le dialogue de chargement en cas d'erreur
       if (mounted) {
         Navigator.of(currentContext, rootNavigator: true).pop();
       }
 
-      // Vérifier si le widget est toujours monté
       if (!mounted) return;
 
-      // Log l'erreur
       print('Erreur lors de la suppression: $e');
 
-      // Gérer les erreurs
       ScaffoldMessenger.of(currentContext).showSnackBar(
         SnackBar(
           content: Text('Erreur lors de la suppression: ${e.toString()}'),
@@ -934,7 +876,6 @@ class _MesVentesPhoneState extends State<MesVentesPhone> {
     }
   }
 
-  // Méthode pour l'impression
   void _imprimerVente(Ventes vente, BuildContext context) {
     Navigator.push(
       context,

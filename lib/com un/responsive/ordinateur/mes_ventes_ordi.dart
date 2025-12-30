@@ -11,11 +11,10 @@ import 'package:gestion_apps/com%20un/responsive/ordinateur/details_ventes_ordi.
 import 'package:gestion_apps/variable/couleur.dart';
 import 'package:intl/intl.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-// Importer le service de profil
 
 class MesVentesOrdi extends StatefulWidget {
-  final Map<String, dynamic> userData; // Info de l'utilisateur connecté
-  final String magasinId; // ID du magasin actuel
+  final Map<String, dynamic> userData;
+  final String magasinId;
 
   const MesVentesOrdi({
     Key? key,
@@ -34,18 +33,14 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
   bool _isLoading = true;
   String _errorMessage = '';
 
-  // Contrôleur pour le champ de recherche
   final TextEditingController _rechercheController = TextEditingController();
 
-  // Vente sélectionnée
   Ventes? _venteSelectionnee;
 
-  // Dates pour le filtre de période
   DateTime? _dateDebut;
   DateTime? _dateFin;
 
-  // Flags de rôle
-    final ProfilService _profilService = ProfilService();
+  final ProfilService _profilService = ProfilService();
   Map<String, bool> _roleFlags = {};
   bool _isGerant = false;
   bool _isAdmin = false;
@@ -57,24 +52,21 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
     _verifierRole();
   }
 
-  // Vérifier le rôle de l'utilisateur avec ProfilService
   void _verifierRole() async {
     try {
-      // Vérifier si les roleFlags sont déjà dans les userData
       if (widget.userData.containsKey('roleFlags') &&
           widget.userData['roleFlags'] is Map) {
         _roleFlags = Map<String, bool>.from(widget.userData['roleFlags']);
       } else {
-        // Sinon, utiliser le service pour récupérer le profil avec les roleFlags
         var profilResult = await _profilService.getCurrentUserProfile();
 
         if (profilResult['success'] &&
             profilResult['data'] != null &&
             profilResult['data']['roleFlags'] != null) {
-          _roleFlags =
-              Map<String, bool>.from(profilResult['data']['roleFlags']);
+          _roleFlags = Map<String, bool>.from(
+            profilResult['data']['roleFlags'],
+          );
         } else {
-          // Valeurs par défaut si impossible d'obtenir les roleFlags
           _roleFlags = {
             'isAdmin': false,
             'isGerant': false,
@@ -83,23 +75,19 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
         }
       }
 
-      // Mettre à jour les variables principales
       setState(() {
         _isAdmin = _roleFlags['isAdmin'] ?? false;
         _isGerant = _roleFlags['isGerant'] ?? false;
         _isControleur = _roleFlags['isControleur'] ?? false;
       });
 
-      // Charger les ventes une fois les rôles vérifiés
       _chargerVentes();
     } catch (e) {
       print('Erreur lors de la vérification des rôles: $e');
-      // Charger les ventes même en cas d'erreur
       _chargerVentes();
     }
   }
 
-  // Charger les ventes selon les droits d'accès
   Future<void> _chargerVentes() async {
     setState(() {
       _isLoading = true;
@@ -109,27 +97,23 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
     try {
       String? vendeurId;
 
-      // Si l'utilisateur n'est ni admin ni gérant, alors il ne voit que ses propres ventes
       if (!(_roleFlags['isAdmin'] ?? false) &&
           !(_roleFlags['isGerant'] ?? false) &&
           !(_roleFlags['isControleur'] ?? false)) {
         vendeurId = widget.userData['userId'];
       }
-      // Sinon (admin ou gérant), il voit toutes les ventes (vendeurId reste null)
 
-      // Utiliser ServiceVente pour récupérer l'historique
       var result = await _serviceVente.getHistoriqueVentes(
         widget.magasinId,
         dateDebut: _dateDebut,
         dateFin: _dateFin,
         vendeurId: vendeurId,
-        limit: 100, // Ajustez selon vos besoins
+        limit: 100,
       );
 
       List<Ventes> ventes = [];
 
       for (var venteData in result) {
-        // Vérifier que ce n'est pas un message d'erreur
         if (venteData.containsKey('error')) {
           setState(() {
             _errorMessage = venteData['message'] ?? 'Erreur inconnue';
@@ -137,37 +121,45 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
           continue;
         }
 
-        // Convertir les données Firestore en objets Ventes
         List<ModelProduitVentes> produits = [];
 
         if (venteData.containsKey('produits') &&
             venteData['produits'] is List) {
           for (var produitData in venteData['produits']) {
-            produits.add(ModelProduitVentes(
-              idProduit: produitData['idProduit'] ?? '',
-              nomProduit: produitData['nomProduit'] ?? '',
-              unite: produitData['unite'] ?? '',
-              qteProduit: produitData['qteProduit'] ?? 0,
-              prixVente: produitData['prixVente'] ?? 0,
-              prixAchat: produitData['prixAchat'] ?? 0,
-              prixTotalProduit: produitData['prixTotalProduit'] ?? 0,
-            ));
+            produits.add(
+              ModelProduitVentes(
+                idProduit: produitData['idProduit'] ?? '',
+                nomProduit: produitData['nomProduit'] ?? '',
+                unite: produitData['unite'] ?? '',
+                qteProduit: produitData['qteProduit'] ?? 0,
+                prixVente: produitData['prixVente'] ?? 0,
+                prixAchat: produitData['prixAchat'] ?? 0,
+                prixTotalProduit: produitData['prixTotalProduit'] ?? 0,
+              ),
+            );
           }
         }
 
-        ventes.add(Ventes(
-          idVente: venteData['idVente'] ?? venteData['id'] ?? '',
-          totalVente: venteData['totalVente'] ?? 0,
-          date: venteData['date'] is Timestamp
-              ? venteData['date'].toDate()
-              : DateTime.now(),
-          idMagasin: venteData['idMagasin'] ?? '',
-          idVendeur: venteData['idVendeur'] ?? '',
-          nomVendeur: venteData['nomVendeur'] ?? '',
-          produits: produits,
-          monnaie: venteData['monnaie'] ?? 0,
-          montantVerse: venteData['montantVerse'] ?? 0,
-        ));
+        ventes.add(
+          Ventes(
+            idVente: venteData['idVente'] ?? venteData['id'] ?? '',
+            totalVente: venteData['totalVente'] ?? 0,
+            date: venteData['date'] is Timestamp
+                ? venteData['date'].toDate()
+                : DateTime.now(),
+            idMagasin: venteData['idMagasin'] ?? '',
+            idVendeur: venteData['idVendeur'] ?? '',
+            nomVendeur: venteData['nomVendeur'] ?? '',
+            produits: produits,
+            monnaie: venteData['monnaie'] ?? 0,
+            montantVerse: venteData['montantVerse'] ?? 0,
+            // Charger les informations du client
+            idClient: venteData['idClient'],
+            nomClient: venteData['nomClient'],
+            contactClient: venteData['contactClient'],
+            avecClient: venteData['avecClient'] ?? false,
+          ),
+        );
       }
 
       setState(() {
@@ -192,28 +184,34 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
   }
 
   void _appliquerRechercheTextuelle() {
-    // Cette méthode s'appliquera aux données déjà chargées
     final String requete = _rechercheController.text.toLowerCase();
 
     if (requete.isEmpty) {
-      // Recharger simplement les ventes avec les autres filtres
       _chargerVentes();
       return;
     }
 
-    // Filtrer localement les ventes déjà chargées
     setState(() {
       _ventesAffichees = _ventesAffichees.where((vente) {
-        // Recherche dans ID, vendeur, montant
         bool matchID = vente.idVente.toLowerCase().contains(requete);
         bool matchVendeur = vente.nomVendeur.toLowerCase().contains(requete);
         bool matchMontant = vente.totalVente.toString().contains(requete);
 
-        // Recherche dans les produits
-        bool matchProduit = vente.produits
-            .any((prod) => prod.nomProduit.toLowerCase().contains(requete));
+        bool matchProduit = vente.produits.any(
+          (prod) => prod.nomProduit.toLowerCase().contains(requete),
+        );
 
-        return matchID || matchVendeur || matchMontant || matchProduit;
+        // Recherche dans le nom du client si présent
+        bool matchClient = false;
+        if (vente.nomClient != null && vente.nomClient!.isNotEmpty) {
+          matchClient = vente.nomClient!.toLowerCase().contains(requete);
+        }
+
+        return matchID ||
+            matchVendeur ||
+            matchMontant ||
+            matchProduit ||
+            matchClient;
       }).toList();
     });
   }
@@ -246,22 +244,17 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
               decoration: BoxDecoration(
                 color: Colors.white,
                 border: Border(
-                  right: BorderSide(
-                    color: Colors.grey.shade300,
-                    width: 1,
-                  ),
+                  right: BorderSide(color: Colors.grey.shade300, width: 1),
                 ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Barre de filtre et recherche
                   Padding(
                     padding: const EdgeInsets.all(16.0),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Titre et compteur
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -280,13 +273,15 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
                               children: [
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 12, vertical: 6),
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: AppColors.orange.withOpacity(0.1),
                                     borderRadius: BorderRadius.circular(20),
                                     border: Border.all(
-                                        color:
-                                            AppColors.orange.withOpacity(0.3)),
+                                      color: AppColors.orange.withOpacity(0.3),
+                                    ),
                                   ),
                                   child: Text(
                                     '${_ventesAffichees.length} vente${_ventesAffichees.length > 1 ? 's' : ''}',
@@ -298,7 +293,6 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
                                   ),
                                 ),
                                 const SizedBox(width: 12),
-                                // Bouton pour réinitialiser les filtres
                                 IconButton(
                                   icon: const Icon(Icons.refresh),
                                   onPressed: _reinitialiserFiltres,
@@ -312,7 +306,6 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
 
                         const SizedBox(height: 16),
 
-                        // Sélecteur de période
                         Row(
                           children: [
                             Text(
@@ -334,10 +327,10 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
 
                         const SizedBox(height: 16),
 
-                        // Champ de recherche unique
                         ModelChampsDeRecherche(
                           controller: _rechercheController,
-                          hintText: 'Rechercher par vendeur, produit...',
+                          hintText:
+                              'Rechercher par vendeur, client, produit...',
                           onChanged: (_) => _appliquerRechercheTextuelle(),
                           backgroundColor: Colors.grey.shade100,
                         ),
@@ -345,7 +338,6 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
                     ),
                   ),
 
-                  // Liste des ventes
                   Expanded(
                     child: _isLoading
                         ? Center(
@@ -354,101 +346,97 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
                             ),
                           )
                         : _errorMessage.isNotEmpty
-                            ? Center(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.error_outline,
-                                      size: 64,
-                                      color: Colors.red[400],
-                                    ),
-                                    const SizedBox(height: 16),
-                                    Text(
-                                      _errorMessage,
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        color: Colors.red[600],
-                                      ),
-                                      textAlign: TextAlign.center,
-                                    ),
-                                    const SizedBox(height: 16),
-                                    ElevatedButton(
-                                      onPressed: _chargerVentes,
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: AppColors.orange,
-                                      ),
-                                      child: const Text(
-                                        'Réessayer',
-                                        style: TextStyle(color: Colors.white),
-                                      ),
-                                    ),
-                                  ],
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.error_outline,
+                                  size: 64,
+                                  color: Colors.red[400],
                                 ),
-                              )
-                            : _ventesAffichees.isEmpty
-                                ? Center(
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.search_off,
-                                          size: 64,
-                                          color: Colors.grey[400],
-                                        ),
-                                        const SizedBox(height: 16),
-                                        Text(
-                                          'Aucune vente trouvée',
-                                          style: TextStyle(
-                                            fontSize: 16,
-                                            color: Colors.grey[600],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  )
-                                : ListView.builder(
-                                    padding: const EdgeInsets.all(16),
-                                    itemCount: _ventesAffichees.length,
-                                    itemBuilder: (context, index) {
-                                      final vente = _ventesAffichees[index];
-                                      // Utiliser le ModelVente
-                                      return ModelVente(
-                                        id: vente.idVente,
-                                        date: vente.date,
-                                        totalVente: vente.totalVente.toDouble(),
-                                        nombreProduits: vente.produits.length,
-                                        height: 90,
-                                        devise: 'FCFA',
-                                        onTap: () {
-                                          setState(() {
-                                            _venteSelectionnee = vente;
-                                          });
-                                        },
-                                        onMenuTap: (action) {
-                                          // Gérer les actions du menu
-                                          switch (action) {
-                                            case 'view':
-                                              // Voir les détails
-                                              setState(() {
-                                                _venteSelectionnee = vente;
-                                              });
-                                              break;
-                                            case 'edit':
-                                              _modifierVente(vente);
-                                              break;
-                                            case 'print':
-                                              // Imprimer la facture
-                                              _imprimerVente(vente, context);
-                                              break;
-                                            case 'delete':
-                                              _showDeleteConfirmation(vente);
-                                              break;
-                                          }
-                                        },
-                                      );
-                                    },
+                                const SizedBox(height: 16),
+                                Text(
+                                  _errorMessage,
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    color: Colors.red[600],
                                   ),
+                                  textAlign: TextAlign.center,
+                                ),
+                                const SizedBox(height: 16),
+                                ElevatedButton(
+                                  onPressed: _chargerVentes,
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppColors.orange,
+                                  ),
+                                  child: const Text(
+                                    'Réessayer',
+                                    style: TextStyle(color: Colors.white),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        : _ventesAffichees.isEmpty
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.search_off,
+                                  size: 64,
+                                  color: Colors.grey[400],
+                                ),
+                                const SizedBox(height: 16),
+                                Text(
+                                  'Aucune vente trouvée',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    color: Colors.grey[600],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.all(16),
+                            itemCount: _ventesAffichees.length,
+                            itemBuilder: (context, index) {
+                              final vente = _ventesAffichees[index];
+                              return ModelVente(
+                                id: vente.idVente,
+                                date: vente.date,
+                                totalVente: vente.totalVente.toDouble(),
+                                nombreProduits: vente.produits.length,
+                                height: 90,
+                                devise: 'FCFA',
+                                onTap: () {
+                                  setState(() {
+                                    _venteSelectionnee = vente;
+                                  });
+                                },
+                                onMenuTap: (action) {
+                                  switch (action) {
+                                    case 'view':
+                                      setState(() {
+                                        _venteSelectionnee = vente;
+                                      });
+                                      break;
+                                    case 'edit':
+                                      _modifierVente(vente);
+                                      break;
+                                    case 'print':
+                                      _imprimerVente(vente, context);
+                                      break;
+                                    case 'delete':
+                                      _showDeleteConfirmation(vente);
+                                      break;
+                                  }
+                                },
+                              );
+                            },
+                          ),
                   ),
                 ],
               ),
@@ -489,25 +477,24 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
     );
   }
 
-  // Afficher un message quand l'utilisateur n'a pas la permission
   void _afficherMessagePermission() {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content:
-            Text('Vous n\'avez pas les droits pour effectuer cette action'),
+        content: Text(
+          'Vous n\'avez pas les droits pour effectuer cette action',
+        ),
         backgroundColor: Colors.red,
       ),
     );
   }
 
-  // Fonction pour afficher la confirmation de suppression d'une vente
   void _showDeleteConfirmation(Ventes vente) {
     bool canDelete = _isAdmin || _isGerant;
     if (!canDelete) {
       _afficherMessagePermission();
       return;
     }
-    // Capture du contexte actuel pour une utilisation sécurisée
+
     final BuildContext currentContext = context;
 
     showDialog(
@@ -517,18 +504,18 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
         title: const Text(
           'Supprimer la vente',
           style: TextStyle(
-              fontWeight: FontWeight.bold, color: AppColors.gris, fontSize: 18),
+            fontWeight: FontWeight.bold,
+            color: AppColors.gris,
+            fontSize: 18,
+          ),
         ),
         content: Container(
           width: MediaQuery.of(dialogContext).size.width * 0.6,
-          constraints: const BoxConstraints(
-            maxWidth: 400,
-          ),
+          constraints: const BoxConstraints(maxWidth: 400),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Contenu existant - aucun changement
               Center(
                 child: Container(
                   width: 70,
@@ -547,14 +534,10 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
               const SizedBox(height: 16),
               const Text(
                 'Êtes-vous sûr de vouloir supprimer cette vente :',
-                style: TextStyle(
-                  fontSize: 16,
-                  color: AppColors.gris,
-                ),
+                style: TextStyle(fontSize: 16, color: AppColors.gris),
               ),
               const SizedBox(height: 8),
 
-              // Détails de la vente
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
@@ -592,6 +575,21 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
                         color: Colors.grey.shade700,
                       ),
                     ),
+                    // Afficher le client si présent
+                    if (vente.nomClient != null && vente.nomClient!.isNotEmpty)
+                      Column(
+                        children: [
+                          const SizedBox(height: 4),
+                          Text(
+                            'Client: ${vente.nomClient}',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: Colors.grey.shade700,
+                            ),
+                          ),
+                        ],
+                      ),
                     const SizedBox(height: 4),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -620,7 +618,6 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
 
               const SizedBox(height: 16),
 
-              // Avertissement
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -642,9 +639,7 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
                     Expanded(
                       child: Text(
                         'Cette vente contient ${vente.produits.length} produit(s). La suppression affectera l\'historique et les statistiques.',
-                        style: const TextStyle(
-                          color: AppColors.gris,
-                        ),
+                        style: const TextStyle(color: AppColors.gris),
                       ),
                     ),
                   ],
@@ -667,7 +662,6 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              // Bouton Annuler
               Expanded(
                 child: TextButton(
                   onPressed: () {
@@ -695,14 +689,10 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
 
               const SizedBox(width: 16),
 
-              // Bouton Supprimer
               Expanded(
                 child: ElevatedButton.icon(
                   onPressed: () {
-                    // Fermer la boîte de dialogue
                     Navigator.pop(dialogContext);
-
-                    // Appeler la méthode améliorée pour supprimer la vente
                     _executeDeleteVente(vente, currentContext);
                   },
                   icon: const Icon(
@@ -744,11 +734,11 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
   }
 
   Future<void> _executeDeleteVente(
-      Ventes vente, BuildContext currentContext) async {
-    // Vérifier si le contexte est toujours valide
+    Ventes vente,
+    BuildContext currentContext,
+  ) async {
     if (!mounted) return;
 
-    // Afficher un dialogue de chargement
     showDialog(
       context: currentContext,
       barrierDismissible: false,
@@ -758,7 +748,7 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
             children: [
               CircularProgressIndicator(color: AppColors.orange),
               const SizedBox(width: 20),
-              const Text("Suppression en cours...")
+              const Text("Suppression en cours..."),
             ],
           ),
         );
@@ -766,33 +756,27 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
     );
 
     try {
-      // Logs de débogage
       print('Suppression de la vente:');
       print('ID Vente: ${vente.idVente}');
       print('ID Magasin: ${widget.magasinId}');
 
-      // Utiliser le nouveau service pour supprimer la vente
       Map<String, dynamic> result = await _serviceVente.supprimerVente(
-          vente.idVente,
-          widget.magasinId,
-          widget.userData // Ajout du paramètre manquant
-          );
+        vente.idVente,
+        widget.magasinId,
+        widget.userData,
+      );
 
-      // Fermer le dialogue de chargement
       if (mounted) {
         Navigator.of(currentContext, rootNavigator: true).pop();
       }
 
-      // Vérifier si le widget est toujours monté
       if (!mounted) return;
 
       print('Résultat: ${result['success']} - ${result['message']}');
 
       if (result['success']) {
-        // Rafraîchir la liste des ventes
         await _chargerVentes();
 
-        // Afficher un message de succès
         ScaffoldMessenger.of(currentContext).showSnackBar(
           SnackBar(
             content: Text(result['message']),
@@ -801,14 +785,12 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
           ),
         );
 
-        // Si la vente sélectionnée est celle supprimée, la déselectionner
         setState(() {
           if (_venteSelectionnee?.idVente == vente.idVente) {
             _venteSelectionnee = null;
           }
         });
       } else {
-        // Afficher le message d'erreur
         ScaffoldMessenger.of(currentContext).showSnackBar(
           SnackBar(
             content: Text(result['message']),
@@ -818,18 +800,14 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
         );
       }
     } catch (e) {
-      // Fermer le dialogue de chargement en cas d'erreur
       if (mounted) {
         Navigator.of(currentContext, rootNavigator: true).pop();
       }
 
-      // Vérifier si le widget est toujours monté
       if (!mounted) return;
 
-      // Log l'erreur
       print('Erreur lors de la suppression: $e');
 
-      // Gérer les erreurs
       ScaffoldMessenger.of(currentContext).showSnackBar(
         SnackBar(
           content: Text('Erreur lors de la suppression: ${e.toString()}'),
@@ -840,7 +818,6 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
     }
   }
 
-  // Méthode pour l'impression de la vente
   void _imprimerVente(Ventes vente, BuildContext context) {
     Navigator.push(
       context,
@@ -854,54 +831,51 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
     );
   }
 
-  // Méthode pour modifier une vente
   void _modifierVente(Ventes vente) {
     bool canEdit = _isAdmin || _isGerant;
     if (!canEdit) {
       _afficherMessagePermission();
       return;
     }
-    // Afficher le panneau de modification
+
     showDialog(
       context: context,
       barrierColor: Colors.black54,
       builder: (context) => Stack(
         children: [
-          // Overlay pour fermer le panneau en cliquant à l'extérieur
           GestureDetector(
             onTap: () => Navigator.pop(context),
             child: Container(color: Colors.transparent),
           ),
-          // Le panneau de modification
           PanierModifierVentes(
             vente: vente,
             width: MediaQuery.of(context).size.width * 0.3,
             userData: widget.userData,
             magasinId: widget.magasinId,
             onVenteModified: (venteModifiee) async {
-              // Fermer le dialogue
               Navigator.pop(context);
 
               try {
-                // Préparer les données pour la modification
-                 final Ventes vente = venteModifiee as Ventes;
+                final Ventes vente = venteModifiee as Ventes;
                 List<ModelProduitVentes> nouveauxProduits =
                     vente.produits ?? [];
                 num nouveauMontantVerse = vente.montantVerse ?? 0;
 
-                // Appeler le service de modification
+                // Appel au service avec les informations du client
                 Map<String, dynamic> result = await _serviceVente.modifierVente(
                   venteId: vente.idVente,
                   magasinId: widget.magasinId,
                   nouveauxProduits: nouveauxProduits,
                   montantVerse: nouveauMontantVerse,
                   userData: widget.userData,
+                  // Nouveaux paramètres pour le client
+                  idClient: vente.idClient,
+                  nomClient: vente.nomClient,
+                  contactClient: vente.contactClient,
                 );
 
                 if (result['success']) {
-                  // Rafraîchir les données
                   _chargerVentes();
-                  // Notification de succès
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(result['message']),
@@ -909,7 +883,6 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
                     ),
                   );
                 } else {
-                  // Notification d'erreur
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(result['message']),
@@ -918,11 +891,11 @@ class _MesVentesOrdiState extends State<MesVentesOrdi> {
                   );
                 }
               } catch (e) {
-                // Gérer les erreurs
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content:
-                        Text('Erreur lors de la modification: ${e.toString()}'),
+                    content: Text(
+                      'Erreur lors de la modification: ${e.toString()}',
+                    ),
                     backgroundColor: Colors.red,
                   ),
                 );

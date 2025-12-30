@@ -32,34 +32,27 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
   @override
   void initState() {
     super.initState();
-    // Vérification initiale des données
     _verifierDonnees();
   }
 
-  // Vérification des données de vente pour s'assurer qu'elles sont complètes
   Future<void> _verifierDonnees() async {
     setState(() => _isLoading = true);
 
     try {
-      // Vérifications de base des données
       if (widget.vente.produits.isEmpty) {
         throw Exception('Cette vente ne contient aucun produit.');
       }
 
-      // Vérification de la date (utiliser un opérateur null-safe)
       if (widget.vente.date == null) {
         throw Exception('Date de vente invalide.');
       }
 
-      // Vérification de l'existence du logo seulement si nécessaire
-      // et sans bloquer l'impression si non trouvé
       if (widget.logoPath != null) {
         try {
           await rootBundle.load(widget.logoPath!);
           print('Logo chargé: ${widget.logoPath}');
         } catch (e) {
           print('Logo non disponible (${widget.logoPath}): $e');
-          // Continuez sans le logo
         }
       }
 
@@ -112,10 +105,7 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
             const SizedBox(height: 16),
             Text(
               'Erreur',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
             ),
             const SizedBox(height: 8),
             Padding(
@@ -157,16 +147,21 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
       actions: [
         PdfPreviewAction(
           icon: const Icon(Icons.save),
-          onPressed: (BuildContext context, LayoutCallback build,
-              PdfPageFormat pageFormat) async {
-            final bytes = await build(pageFormat);
-            await Printing.sharePdf(
-                bytes: bytes, filename: 'vente_${widget.vente.idVente}.pdf');
-          },
+          onPressed:
+              (
+                BuildContext context,
+                LayoutCallback build,
+                PdfPageFormat pageFormat,
+              ) async {
+                final bytes = await build(pageFormat);
+                await Printing.sharePdf(
+                  bytes: bytes,
+                  filename: 'vente_${widget.vente.idVente}.pdf',
+                );
+              },
         ),
       ],
       onError: (context, error) {
-        // Afficher une erreur plus conviviale
         return Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -174,10 +169,7 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
             const SizedBox(height: 16),
             const Text(
               'Impossible de générer le PDF',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
             ),
             const SizedBox(height: 8),
             Padding(
@@ -206,24 +198,25 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
     try {
       print('Début de génération du PDF pour ${widget.vente.idVente}');
 
-      // Formatage de la date avec null safety
       final String date = widget.vente.date != null
           ? DateFormat('dd/MM/yyyy à HH:mm').format(widget.vente.date)
           : 'Date inconnue';
 
       print('Date formatée: $date');
 
-      // Calcul de la monnaie avec null safety
       final num montantVerse =
           widget.vente.montantVerse ?? widget.vente.totalVente;
       final num monnaie = montantVerse - widget.vente.totalVente;
 
       print('Montant calculé: $montantVerse, Monnaie: $monnaie');
 
-      // Formatteur pour les nombres
+      // Vérifier si un client est associé
+      final bool avecClient = widget.vente.avecClient ?? false;
+      final String? nomClient = widget.vente.nomClient;
+      final String? contactClient = widget.vente.contactClient;
+
       final formatMonnaie = NumberFormat("#,##0.00", "fr_FR");
 
-      // Chargement du logo de manière sécurisée (seulement si un chemin est fourni)
       pw.MemoryImage? logoImage;
       if (widget.logoPath != null) {
         try {
@@ -234,11 +227,9 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
           print('Logo chargé avec succès');
         } catch (e) {
           print('Erreur lors du chargement du logo: $e');
-          // Continuer sans logo
         }
       }
 
-      // Génération des pages
       pdf.addPage(
         pw.Page(
           pageFormat: format,
@@ -254,10 +245,8 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
                   pw.Row(
                     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                     children: [
-                      // Logo et détails de la facture
                       pw.Row(
                         children: [
-                          // Logo de l'entreprise (si disponible)
                           if (logoImage != null)
                             pw.Container(
                               width: 60,
@@ -265,7 +254,6 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
                               margin: const pw.EdgeInsets.only(right: 15),
                               child: pw.Image(logoImage),
                             ),
-                          // Titre et numéro de facture
                           pw.Column(
                             crossAxisAlignment: pw.CrossAxisAlignment.start,
                             children: [
@@ -288,41 +276,114 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
                           ),
                         ],
                       ),
-                      // Date et détails vendeur
                       pw.Column(
                         crossAxisAlignment: pw.CrossAxisAlignment.end,
                         children: [
                           pw.Text(
                             "Date: $date",
-                            style: const pw.TextStyle(
-                              fontSize: 14,
-                            ),
+                            style: const pw.TextStyle(fontSize: 14),
                           ),
                           pw.SizedBox(height: 5),
                           pw.Text(
                             "Vendeur: ${widget.vente.nomVendeur}",
-                            style: const pw.TextStyle(
-                              fontSize: 14,
-                            ),
+                            style: const pw.TextStyle(fontSize: 14),
                           ),
                           pw.Text(
                             "Magasin: ${widget.vente.idMagasin ?? 'Non spécifié'}",
-                            style: const pw.TextStyle(
-                              fontSize: 14,
-                            ),
-                          )
+                            style: const pw.TextStyle(fontSize: 14),
+                          ),
                         ],
                       ),
                     ],
                   ),
 
-                  pw.SizedBox(height: 30),
+                  pw.SizedBox(height: 20),
+
+                  // Section Client (nouvelle)
+                  if (avecClient && nomClient != null)
+                    pw.Container(
+                      padding: const pw.EdgeInsets.all(12),
+                      decoration: pw.BoxDecoration(
+                        color: PdfColors.green50,
+                        borderRadius: const pw.BorderRadius.all(
+                          pw.Radius.circular(5),
+                        ),
+                        border: pw.Border.all(
+                          color: PdfColors.green200,
+                          width: 1,
+                        ),
+                      ),
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Row(
+                            children: [
+                              pw.Container(
+                                width: 35,
+                                height: 35,
+                                decoration: pw.BoxDecoration(
+                                  color: PdfColors.green500,
+                                  shape: pw.BoxShape.circle,
+                                ),
+                                child: pw.Center(
+                                  child: pw.Text(
+                                    nomClient.isNotEmpty
+                                        ? nomClient[0].toUpperCase()
+                                        : 'C',
+                                    style: pw.TextStyle(
+                                      color: PdfColors.white,
+                                      fontSize: 18,
+                                      fontWeight: pw.FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              pw.SizedBox(width: 12),
+                              pw.Column(
+                                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                                children: [
+                                  pw.Text(
+                                    "CLIENT",
+                                    style: pw.TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: pw.FontWeight.bold,
+                                      color: PdfColors.green900,
+                                    ),
+                                  ),
+                                  pw.SizedBox(height: 3),
+                                  pw.Text(
+                                    nomClient,
+                                    style: pw.TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: pw.FontWeight.bold,
+                                    ),
+                                  ),
+                                  if (contactClient != null &&
+                                      contactClient.isNotEmpty)
+                                    pw.Text(
+                                      "Tél: $contactClient",
+                                      style: const pw.TextStyle(
+                                        fontSize: 12,
+                                        color: PdfColors.grey700,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+
+                  if (avecClient && nomClient != null) pw.SizedBox(height: 20),
 
                   // Titre de la liste des produits
                   pw.Container(
                     color: PdfColors.blue50,
                     padding: const pw.EdgeInsets.symmetric(
-                        vertical: 10, horizontal: 10),
+                      vertical: 10,
+                      horizontal: 10,
+                    ),
                     child: pw.Text(
                       'DÉTAIL DES PRODUITS',
                       style: pw.TextStyle(
@@ -339,8 +400,10 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
                   pw.Container(
                     decoration: const pw.BoxDecoration(
                       border: pw.Border(
-                        bottom:
-                            pw.BorderSide(width: .5, color: PdfColors.grey400),
+                        bottom: pw.BorderSide(
+                          width: .5,
+                          color: PdfColors.grey400,
+                        ),
                       ),
                     ),
                     padding: const pw.EdgeInsets.symmetric(vertical: 8),
@@ -350,9 +413,7 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
                           flex: 5,
                           child: pw.Text(
                             'Produit',
-                            style: pw.TextStyle(
-                              fontWeight: pw.FontWeight.bold,
-                            ),
+                            style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
                           ),
                         ),
                         pw.Expanded(
@@ -360,9 +421,7 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
                           child: pw.Text(
                             'Quantité',
                             textAlign: pw.TextAlign.center,
-                            style: pw.TextStyle(
-                              fontWeight: pw.FontWeight.bold,
-                            ),
+                            style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
                           ),
                         ),
                         pw.Expanded(
@@ -370,9 +429,7 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
                           child: pw.Text(
                             'Prix Unit.',
                             textAlign: pw.TextAlign.right,
-                            style: pw.TextStyle(
-                              fontWeight: pw.FontWeight.bold,
-                            ),
+                            style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
                           ),
                         ),
                         pw.Expanded(
@@ -380,9 +437,7 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
                           child: pw.Text(
                             'Total',
                             textAlign: pw.TextAlign.right,
-                            style: pw.TextStyle(
-                              fontWeight: pw.FontWeight.bold,
-                            ),
+                            style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
                           ),
                         ),
                       ],
@@ -398,7 +453,9 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
                         decoration: const pw.BoxDecoration(
                           border: pw.Border(
                             bottom: pw.BorderSide(
-                                width: .5, color: PdfColors.grey200),
+                              width: .5,
+                              color: PdfColors.grey200,
+                            ),
                           ),
                         ),
                         padding: const pw.EdgeInsets.symmetric(vertical: 8),
@@ -411,9 +468,7 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
                                 children: [
                                   pw.Text(
                                     produit.nomProduit,
-                                    style: const pw.TextStyle(
-                                      fontSize: 12,
-                                    ),
+                                    style: const pw.TextStyle(fontSize: 12),
                                   ),
                                   pw.SizedBox(height: 2),
                                   pw.Text(
@@ -458,11 +513,14 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
                   // Résumé des totaux
                   pw.Container(
                     padding: const pw.EdgeInsets.symmetric(
-                        vertical: 10, horizontal: 10),
+                      vertical: 10,
+                      horizontal: 10,
+                    ),
                     decoration: pw.BoxDecoration(
                       color: PdfColors.grey100,
-                      borderRadius:
-                          const pw.BorderRadius.all(pw.Radius.circular(5)),
+                      borderRadius: const pw.BorderRadius.all(
+                        pw.Radius.circular(5),
+                      ),
                     ),
                     child: pw.Column(
                       children: [
@@ -470,16 +528,12 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
                           children: [
                             pw.Text(
                               "Sous-total",
-                              style: const pw.TextStyle(
-                                fontSize: 12,
-                              ),
+                              style: const pw.TextStyle(fontSize: 12),
                             ),
                             pw.Spacer(),
                             pw.Text(
                               '${formatMonnaie.format(widget.vente.totalVente)} FCFA',
-                              style: const pw.TextStyle(
-                                fontSize: 12,
-                              ),
+                              style: const pw.TextStyle(fontSize: 12),
                             ),
                           ],
                         ),
@@ -488,16 +542,12 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
                           children: [
                             pw.Text(
                               "TVA (0%)",
-                              style: const pw.TextStyle(
-                                fontSize: 12,
-                              ),
+                              style: const pw.TextStyle(fontSize: 12),
                             ),
                             pw.Spacer(),
                             pw.Text(
                               '0.00 FCFA',
-                              style: const pw.TextStyle(
-                                fontSize: 12,
-                              ),
+                              style: const pw.TextStyle(fontSize: 12),
                             ),
                           ],
                         ),
@@ -532,14 +582,15 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
                   // Détails du paiement
                   pw.Container(
                     padding: const pw.EdgeInsets.symmetric(
-                        vertical: 10, horizontal: 10),
+                      vertical: 10,
+                      horizontal: 10,
+                    ),
                     decoration: pw.BoxDecoration(
                       color: PdfColors.blue50,
-                      borderRadius:
-                          const pw.BorderRadius.all(pw.Radius.circular(5)),
-                      border: pw.Border.all(
-                        color: PdfColors.blue200,
+                      borderRadius: const pw.BorderRadius.all(
+                        pw.Radius.circular(5),
                       ),
+                      border: pw.Border.all(color: PdfColors.blue200),
                     ),
                     child: pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -557,16 +608,12 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
                           children: [
                             pw.Text(
                               "Montant versé",
-                              style: const pw.TextStyle(
-                                fontSize: 12,
-                              ),
+                              style: const pw.TextStyle(fontSize: 12),
                             ),
                             pw.Spacer(),
                             pw.Text(
                               '${formatMonnaie.format(montantVerse)} FCFA',
-                              style: const pw.TextStyle(
-                                fontSize: 12,
-                              ),
+                              style: const pw.TextStyle(fontSize: 12),
                             ),
                           ],
                         ),
@@ -575,16 +622,12 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
                           children: [
                             pw.Text(
                               "Monnaie",
-                              style: const pw.TextStyle(
-                                fontSize: 12,
-                              ),
+                              style: const pw.TextStyle(fontSize: 12),
                             ),
                             pw.Spacer(),
                             pw.Text(
                               '${formatMonnaie.format(monnaie)} FCFA',
-                              style: const pw.TextStyle(
-                                fontSize: 12,
-                              ),
+                              style: const pw.TextStyle(fontSize: 12),
                             ),
                           ],
                         ),
@@ -608,10 +651,19 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
                         pw.SizedBox(height: 5),
                         pw.Text(
                           "Pour toute question, contactez-nous",
-                          style: const pw.TextStyle(
-                            fontSize: 12,
-                          ),
+                          style: const pw.TextStyle(fontSize: 12),
                         ),
+                        if (avecClient && nomClient != null)
+                          pw.SizedBox(height: 10),
+                        if (avecClient && nomClient != null)
+                          pw.Text(
+                            "Au plaisir de vous revoir, $nomClient!",
+                            style: pw.TextStyle(
+                              fontSize: 12,
+                              fontStyle: pw.FontStyle.italic,
+                              color: PdfColors.green700,
+                            ),
+                          ),
                         if (logoImage != null) pw.SizedBox(height: 15),
                         if (logoImage != null)
                           pw.Container(
@@ -635,7 +687,6 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
       print('Erreur détaillée lors de la génération du PDF: $e');
       print('Stack trace: $stack');
 
-      // Créer un PDF d'erreur simple pour ne pas planter l'application
       final pdfError = pw.Document();
       pdfError.addPage(
         pw.Page(
@@ -643,16 +694,22 @@ class _ImprimerPdfVentesState extends State<ImprimerPdfVentes> {
             child: pw.Column(
               mainAxisAlignment: pw.MainAxisAlignment.center,
               children: [
-                pw.Text('Erreur lors de la génération du PDF',
-                    style: pw.TextStyle(fontSize: 20, color: PdfColors.red)),
+                pw.Text(
+                  'Erreur lors de la génération du PDF',
+                  style: pw.TextStyle(fontSize: 20, color: PdfColors.red),
+                ),
                 pw.SizedBox(height: 20),
-                pw.Text(e.toString(),
-                    style: const pw.TextStyle(color: PdfColors.red700)),
+                pw.Text(
+                  e.toString(),
+                  style: const pw.TextStyle(color: PdfColors.red700),
+                ),
                 pw.SizedBox(height: 10),
                 pw.Text(
                   'Contactez le support technique avec ces informations',
                   style: const pw.TextStyle(
-                      fontSize: 12, color: PdfColors.grey700),
+                    fontSize: 12,
+                    color: PdfColors.grey700,
+                  ),
                   textAlign: pw.TextAlign.center,
                 ),
               ],

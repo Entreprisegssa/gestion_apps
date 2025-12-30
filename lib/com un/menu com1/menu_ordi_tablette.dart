@@ -488,16 +488,16 @@ class _MenuOrdiTabletState extends State<MenuOrdiTablet> {
       addSectionHeader("PRINCIPAL");
     }
 
-    if (_hasPermission('isAdmin')) {
-      items.add(
-        _buildMenuItem(
-          context: context,
-          icon: Icons.horizontal_split_outlined,
-          title: 'Arbre',
-          route: '/arbre',
-        ),
-      );
-    }
+    // if (_hasPermission('isAdmin')) {
+    //   items.add(
+    //     _buildMenuItem(
+    //       context: context,
+    //       icon: Icons.horizontal_split_outlined,
+    //       title: 'Arbre',
+    //       route: '/arbre',
+    //     ),
+    //   );
+    // }
 
     // Centre de contrôle de produits - pour admin, contrôleur et gérant
     if (_hasPermission('isAdmin') ||

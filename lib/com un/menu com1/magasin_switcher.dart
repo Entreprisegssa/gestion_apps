@@ -30,7 +30,7 @@ class _MagasinSwitcherState extends State<MagasinSwitcher> {
   List<Map<String, dynamic>> _magasins = [];
   Map<String, bool> _userPermissions = {};
   String _userId = '';
-  bool _hasNoMagasins = false; // Nouveau flag pour gérer l'absence de magasins
+  bool _hasNoMagasins = false;
 
   @override
   void initState() {
@@ -105,7 +105,7 @@ class _MagasinSwitcherState extends State<MagasinSwitcher> {
             // Vérifier que le type de magasin est bien dans notre liste autorisée
             String typeMagasin = data['typeMagasin'] ?? '';
             if (!_typesMagasinsVente.contains(typeMagasin)) {
-              continue; // Passer au suivant si ce n'est pas un magasin de vente
+              continue;
             }
 
             _magasins.add({
@@ -123,9 +123,7 @@ class _MagasinSwitcherState extends State<MagasinSwitcher> {
           }
 
           // Si le magasin actuel n'existe plus dans les magasins de vente actifs
-          // ou n'est pas un magasin de vente
           if (!currentMagasinFound && _currentMagasinId.isNotEmpty) {
-            // Vérifier si le magasin actuel existe mais n'est pas un magasin de vente
             DocumentSnapshot currentMagasinDoc = await _firestore
                 .collection('magasins')
                 .doc(_currentMagasinId)
@@ -163,11 +161,13 @@ class _MagasinSwitcherState extends State<MagasinSwitcher> {
   }
 
   // Méthode pour changer de magasin
-  // Méthode pour changer de magasin
   Future<void> _changeMagasin(String magasinId, String magasinName) async {
     if (_currentMagasinId == magasinId) {
-      return; // Ne rien faire si c'est déjà le magasin actuel
+      return;
     }
+
+    // Capturer le contexte avant les opérations async
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
 
     setState(() {
       _isLoading = true;
@@ -205,7 +205,6 @@ class _MagasinSwitcherState extends State<MagasinSwitcher> {
 
       // Mise à jour des listes d'employés des magasins
       if (_currentMagasinId.isNotEmpty) {
-        // Supprimer l'utilisateur de l'ancien magasin
         final oldMagasinDoc = await _firestore
             .collection('magasins')
             .doc(_currentMagasinId)
@@ -252,25 +251,24 @@ class _MagasinSwitcherState extends State<MagasinSwitcher> {
       }
 
       // Mettre à jour les variables locales
-      setState(() {
-        _currentMagasinId = magasinId;
-        _currentMagasinName = magasinName;
-        _hasNoMagasins = false;
-      });
+      if (mounted) {
+        setState(() {
+          _currentMagasinId = magasinId;
+          _currentMagasinName = magasinName;
+          _hasNoMagasins = false;
+        });
+      }
 
       // Appeler le callback si présent
       if (widget.onMagasinChanged != null) {
         widget.onMagasinChanged!();
       }
 
-      // S'assurer que le widget est toujours monté avant d'afficher le SnackBar
-      if (!mounted) return;
-
       // Masquer tout SnackBar existant avant d'en afficher un nouveau
-      ScaffoldMessenger.of(context).clearSnackBars();
+      scaffoldMessenger.clearSnackBars();
 
-      // Afficher une confirmation
-      ScaffoldMessenger.of(context).showSnackBar(
+      // Afficher une confirmation SANS action qui utilise le context
+      scaffoldMessenger.showSnackBar(
         SnackBar(
           content: Row(
             children: [
@@ -291,25 +289,15 @@ class _MagasinSwitcherState extends State<MagasinSwitcher> {
             side: BorderSide(color: AppColors.vert, width: 1),
           ),
           duration: const Duration(seconds: 2),
-          action: SnackBarAction(
-            label: 'OK',
-            textColor: AppColors.vert,
-            onPressed: () {
-              ScaffoldMessenger.of(context).hideCurrentSnackBar();
-            },
-          ),
         ),
       );
     } catch (e) {
       print('Erreur lors du changement de magasin: $e');
 
-      // Vérifier que le widget est toujours monté
-      if (!mounted) return;
-
       // Masquer tout SnackBar existant
-      ScaffoldMessenger.of(context).clearSnackBars();
+      scaffoldMessenger.clearSnackBars();
 
-      ScaffoldMessenger.of(context).showSnackBar(
+      scaffoldMessenger.showSnackBar(
         SnackBar(
           content: Row(
             children: [
@@ -343,7 +331,6 @@ class _MagasinSwitcherState extends State<MagasinSwitcher> {
 
   // Afficher un dialogue avec la liste des magasins de vente
   void _showMagasinSelector() {
-    // Si aucun magasin de vente n'est disponible, afficher un message d'information
     if (_hasNoMagasins || _magasins.isEmpty) {
       showDialog(
         context: context,
@@ -405,7 +392,7 @@ class _MagasinSwitcherState extends State<MagasinSwitcher> {
             TextButton(
               onPressed: () {
                 Navigator.of(context).pop();
-                _loadUserAndMagasins(); // Recharger les données
+                _loadUserAndMagasins();
               },
               child: Text(
                 'Actualiser',
@@ -418,7 +405,6 @@ class _MagasinSwitcherState extends State<MagasinSwitcher> {
       return;
     }
 
-    // Afficher la liste normale des magasins de vente
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -497,7 +483,6 @@ class _MagasinSwitcherState extends State<MagasinSwitcher> {
 
   @override
   Widget build(BuildContext context) {
-    // Ne rien afficher si l'utilisateur n'a pas les permissions nécessaires
     if (!(_userPermissions['isAdmin'] ?? false) &&
         !(_userPermissions['isInterneSuper'] ?? false) &&
         !(_userPermissions['isControleur'] ?? false)) {

@@ -24,15 +24,16 @@ class PrixDeVenteProduit {
   final String? note;
   final String? creerParId;
   final Timestamp?
-      dateEntreEnVigueur; // Ajouté pour la date d'entrée en vigueur
+  dateEntreEnVigueur; // Ajouté pour la date d'entrée en vigueur
 
-  PrixDeVenteProduit(
-      {required this.prixVente,
-      required this.dateCreation,
-      this.creePar,
-      this.note,
-      this.creerParId,
-      this.dateEntreEnVigueur});
+  PrixDeVenteProduit({
+    required this.prixVente,
+    required this.dateCreation,
+    this.creePar,
+    this.note,
+    this.creerParId,
+    this.dateEntreEnVigueur,
+  });
 }
 
 /// Modèle pour un prix de produit à un moment donné
@@ -44,13 +45,14 @@ class PrixDeAchatProduit {
   final String? creerParId;
   final String? fournisseurId;
 
-  PrixDeAchatProduit(
-      {required this.prixAchat,
-      required this.dateCreation,
-      this.creePar,
-      this.note,
-      this.creerParId,
-      this.fournisseurId});
+  PrixDeAchatProduit({
+    required this.prixAchat,
+    required this.dateCreation,
+    this.creePar,
+    this.note,
+    this.creerParId,
+    this.fournisseurId,
+  });
 }
 
 class IconModel {
@@ -58,11 +60,7 @@ class IconModel {
   final IconData icone;
   final String categorie;
 
-  IconModel({
-    required this.nom,
-    required this.icone,
-    required this.categorie,
-  });
+  IconModel({required this.nom, required this.icone, required this.categorie});
 }
 
 class CategorieProduit {
@@ -71,7 +69,7 @@ class CategorieProduit {
   final Timestamp date;
   final IconData? icon; // Changé de IconModel? à IconData?
   final String?
-      iconName; // Ajout du nom de l'icône pour faciliter le stockage Firebase
+  iconName; // Ajout du nom de l'icône pour faciliter le stockage Firebase
   final bool isActif; // Ajout de cette propriété
 
   CategorieProduit({
@@ -98,23 +96,24 @@ class ModelPorduitEcranDeLecranDeGestion {
 
   final String imageProduit;
   List<PrixDeVenteProduit>?
-      historiquePrixDeVente; // Ajouté pour l'historique des prix
+  historiquePrixDeVente; // Ajouté pour l'historique des prix
   List<PrixDeAchatProduit>?
-      historiquePrixDachat; // Ajouté pour l'historique des prix
+  historiquePrixDachat; // Ajouté pour l'historique des prix
 
-  ModelPorduitEcranDeLecranDeGestion(
-      {required this.nomProduit,
-      required this.qteCritique,
-      required this.unites,
-      required this.categorieproduit,
-      required this.imageProduit,
-      required this.date,
-      this.reference,
-      this.historiquePrixDeVente,
-      this.historiquePrixDachat,
-      this.qteEnStock,
-      this.isActif = true,
-      this.id});
+  ModelPorduitEcranDeLecranDeGestion({
+    required this.nomProduit,
+    required this.qteCritique,
+    required this.unites,
+    required this.categorieproduit,
+    required this.imageProduit,
+    required this.date,
+    this.reference,
+    this.historiquePrixDeVente,
+    this.historiquePrixDachat,
+    this.qteEnStock,
+    this.isActif = true,
+    this.id,
+  });
 }
 
 class User {
@@ -160,13 +159,14 @@ class Fournisseur {
   final String contact;
   final String pays;
   final bool isActive;
-  Fournisseur(
-      {required this.nomFournisseur,
-      required this.photoUrl,
-      required this.idFournisseur,
-      required this.contact,
-      required this.pays,
-      required this.isActive});
+  Fournisseur({
+    required this.nomFournisseur,
+    required this.photoUrl,
+    required this.idFournisseur,
+    required this.contact,
+    required this.pays,
+    required this.isActive,
+  });
 }
 
 class ProduitCentreDeContole {
@@ -179,15 +179,16 @@ class ProduitCentreDeContole {
   final num prixAchat;
   final num prixVente;
 
-  ProduitCentreDeContole(
-      {required this.idProduit,
-      required this.nomProduit,
-      required this.categorie,
-      required this.isActif,
-      required this.prixAchat,
-      required this.prixVente,
-      required this.qte,
-      required this.unite});
+  ProduitCentreDeContole({
+    required this.idProduit,
+    required this.nomProduit,
+    required this.categorie,
+    required this.isActif,
+    required this.prixAchat,
+    required this.prixVente,
+    required this.qte,
+    required this.unite,
+  });
 }
 
 class Magasin {
@@ -200,7 +201,7 @@ class Magasin {
   String? photo;
   List<ProduitCentreDeContole> produitsgeresParLeMagasin; // Non nullable
   bool?
-      setupComplete; // Nouvel attribut pour indiquer si la configuration est terminée
+  setupComplete; // Nouvel attribut pour indiquer si la configuration est terminée
 
   Magasin({
     required this.id,
@@ -213,7 +214,7 @@ class Magasin {
     this.photo,
     this.setupComplete,
   }) : produitsgeresParLeMagasin =
-            produits ?? []; // Utiliser la liste fournie ou une liste vide
+           produits ?? []; // Utiliser la liste fournie ou une liste vide
 }
 
 // Définition de la classe Role
@@ -222,11 +223,7 @@ class Role {
   final String nom;
   final String categorie; // 'interne', 'externe', ou 'mixte'
 
-  Role({
-    required this.id,
-    required this.nom,
-    required this.categorie,
-  });
+  Role({required this.id, required this.nom, required this.categorie});
 }
 
 class ModelProduitBon {
@@ -236,12 +233,13 @@ class ModelProduitBon {
   final num qte;
   final num prixAchat;
 
-  ModelProduitBon(
-      {required this.id,
-      required this.nom,
-      required this.unite,
-      required this.qte,
-      required this.prixAchat});
+  ModelProduitBon({
+    required this.id,
+    required this.nom,
+    required this.unite,
+    required this.qte,
+    required this.prixAchat,
+  });
 }
 
 // Mise à jour de la classe EntreeEnStock pour inclure les nouveaux champs
@@ -277,12 +275,13 @@ class ModelProduitTransfert {
   final num prixVente;
   final num prixAchat;
 
-  ModelProduitTransfert(
-      {required this.idProduit,
-      required this.nomProduit,
-      required this.prixAchat,
-      required this.prixVente,
-      required this.qte});
+  ModelProduitTransfert({
+    required this.idProduit,
+    required this.nomProduit,
+    required this.prixAchat,
+    required this.prixVente,
+    required this.qte,
+  });
 }
 
 class ModelProduitTransfertMagasin {
@@ -293,7 +292,7 @@ class ModelProduitTransfertMagasin {
   final List<ModelProduitTransfert> produits;
   final String? utilisateurId; // ID de l'utilisateur qui a réalisé le transfert
   final String?
-      utilisateurNom; // Nom de l'utilisateur qui a réalisé le transfert
+  utilisateurNom; // Nom de l'utilisateur qui a réalisé le transfert
 
   ModelProduitTransfertMagasin({
     required this.idTransfert,
@@ -319,7 +318,8 @@ class ModelProduitTransfertMagasin {
   }
 
   static List<ModelProduitTransfert> _extractProduits(
-      List<dynamic> listeProduits) {
+    List<dynamic> listeProduits,
+  ) {
     return listeProduits.map((item) {
       return ModelProduitTransfert(
         idProduit: item['idProduit'] ?? '',
@@ -342,14 +342,15 @@ class ModelProduitVentes {
   num? prixAchat;
   num prixTotalProduit;
 
-  ModelProduitVentes(
-      {required this.idProduit,
-      required this.nomProduit,
-      required this.unite,
-      required this.qteProduit,
-      required this.prixTotalProduit,
-      this.prixAchat,
-      required this.prixVente});
+  ModelProduitVentes({
+    required this.idProduit,
+    required this.nomProduit,
+    required this.unite,
+    required this.qteProduit,
+    required this.prixTotalProduit,
+    this.prixAchat,
+    required this.prixVente,
+  });
 
   ModelProduitVentes copyWith({
     String? idProduit,
@@ -382,18 +383,131 @@ class Ventes {
   final List<ModelProduitVentes> produits;
   String? nomMagasin;
 
-  Ventes(
-      {required this.idVente,
-      required this.totalVente,
-      required this.date,
-      required this.idMagasin,
-      required this.idVendeur,
-      required this.nomVendeur,
-      required this.produits,
-      required this.monnaie,
-      required this.montantVerse,
-      this.nomMagasin});
+  // Nouveaux champs pour le client
+  final String? idClient;
+  final String? nomClient;
+  final String? contactClient;
+  final bool avecClient; // Indique si la vente est associée à un client
+
+  Ventes({
+    required this.idVente,
+    required this.totalVente,
+    required this.date,
+    required this.idMagasin,
+    required this.idVendeur,
+    required this.nomVendeur,
+    required this.produits,
+    required this.monnaie,
+    required this.montantVerse,
+    this.nomMagasin,
+    this.idClient,
+    this.nomClient,
+    this.contactClient,
+    this.avecClient = false,
+  });
+
   // Méthode pour créer une copie de l'objet avec des valeurs potentiellement modifiées
+  Ventes copyWith({
+    String? idVente,
+    String? idVendeur,
+    String? idMagasin,
+    String? nomVendeur,
+    DateTime? date,
+    num? totalVente,
+    num? montantVerse,
+    num? monnaie,
+    List<ModelProduitVentes>? produits,
+    String? nomMagasin,
+    String? idClient,
+    String? nomClient,
+    String? contactClient,
+    bool? avecClient,
+  }) {
+    return Ventes(
+      idVente: idVente ?? this.idVente,
+      idVendeur: idVendeur ?? this.idVendeur,
+      idMagasin: idMagasin ?? this.idMagasin,
+      nomVendeur: nomVendeur ?? this.nomVendeur,
+      date: date ?? this.date,
+      totalVente: totalVente ?? this.totalVente,
+      montantVerse: montantVerse ?? this.montantVerse,
+      monnaie: monnaie ?? this.monnaie,
+      produits: produits ?? this.produits,
+      nomMagasin: nomMagasin ?? this.nomMagasin,
+      idClient: idClient ?? this.idClient,
+      nomClient: nomClient ?? this.nomClient,
+      contactClient: contactClient ?? this.contactClient,
+      avecClient: avecClient ?? this.avecClient,
+    );
+  }
+
+  // Méthode pour convertir en Map pour Firestore
+  Map<String, dynamic> toMap() {
+    return {
+      'idVente': idVente,
+      'idVendeur': idVendeur,
+      'idMagasin': idMagasin,
+      'nomVendeur': nomVendeur,
+      'date': Timestamp.fromDate(date),
+      'totalVente': totalVente,
+      'montantVerse': montantVerse,
+      'monnaie': monnaie,
+      'nomMagasin': nomMagasin,
+      'idClient': idClient,
+      'nomClient': nomClient,
+      'contactClient': contactClient,
+      'avecClient': avecClient,
+      'produits': produits
+          .map(
+            (p) => {
+              'idProduit': p.idProduit,
+              'nomProduit': p.nomProduit,
+              'unite': p.unite,
+              'qteProduit': p.qteProduit,
+              'prixVente': p.prixVente,
+              'prixAchat': p.prixAchat,
+              'prixTotalProduit': p.prixTotalProduit,
+            },
+          )
+          .toList(),
+    };
+  }
+
+  // Méthode factory pour créer depuis Firestore
+  factory Ventes.fromFirestore(DocumentSnapshot doc) {
+    Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
+
+    return Ventes(
+      idVente: doc.id,
+      idVendeur: data['idVendeur'] ?? '',
+      idMagasin: data['idMagasin'] ?? '',
+      nomVendeur: data['nomVendeur'] ?? '',
+      date: (data['date'] as Timestamp).toDate(),
+      totalVente: data['totalVente'] ?? 0,
+      montantVerse: data['montantVerse'] ?? 0,
+      monnaie: data['monnaie'] ?? 0,
+      nomMagasin: data['nomMagasin'],
+      idClient: data['idClient'],
+      nomClient: data['nomClient'],
+      contactClient: data['contactClient'],
+      avecClient: data['avecClient'] ?? false,
+      produits:
+          (data['produits'] as List<dynamic>?)
+              ?.map(
+                (p) => ModelProduitVentes(
+                  idProduit: p['idProduit'] ?? '',
+                  nomProduit: p['nomProduit'] ?? '',
+                  unite: p['unite'] ?? '',
+                  qteProduit: p['qteProduit'] ?? 0,
+                  prixVente: p['prixVente'] ?? 0,
+                  prixAchat: p['prixAchat'],
+                  prixTotalProduit: p['prixTotalProduit'] ?? 0,
+                ),
+              )
+              .toList() ??
+          [],
+    );
+  }
 }
 
 /// Modèle pour les produits dans un magasin
@@ -410,18 +524,19 @@ class ProduitMagasin {
   final List<Map<String, dynamic>> prixVente;
   final List<Map<String, dynamic>> prixAchat;
 
-  ProduitMagasin(
-      {required this.idProduit,
-      required this.nomProduit,
-      required this.categorie,
-      required this.categorieId,
-      required this.unite,
-      this.isActif = true,
-      this.qte = 0,
-      this.reference = '',
-      required this.prixVente,
-      required this.prixAchat,
-      this.qteCritique});
+  ProduitMagasin({
+    required this.idProduit,
+    required this.nomProduit,
+    required this.categorie,
+    required this.categorieId,
+    required this.unite,
+    this.isActif = true,
+    this.qte = 0,
+    this.reference = '',
+    required this.prixVente,
+    required this.prixAchat,
+    this.qteCritique,
+  });
 }
 
 // Modèle pour un produit à transférer
@@ -433,13 +548,10 @@ class ProduitTransfert {
   String? produitNom;
   String unite;
 
-  ProduitTransfert({
-    this.produitId,
-    this.produitNom,
-    this.unite = 'Pièce',
-  })  : quantityController = TextEditingController(text: "1"),
-        priceController = TextEditingController(text: "0"),
-        unitPriceController = TextEditingController(text: "0");
+  ProduitTransfert({this.produitId, this.produitNom, this.unite = 'Pièce'})
+    : quantityController = TextEditingController(text: "1"),
+      priceController = TextEditingController(text: "0"),
+      unitPriceController = TextEditingController(text: "0");
 
   // Méthode pour libérer les ressources
   void dispose() {
@@ -457,8 +569,9 @@ class ProduitTransfert {
       'prixAchat': double.tryParse(priceController.text) ?? 0,
       'prixVente': double.tryParse(unitPriceController.text) ?? 0,
       'unite': unite,
-      'totalAchat': (double.tryParse(quantityController.text) ?? 0) *
-          (double.tryParse(priceController.text) ?? 0)
+      'totalAchat':
+          (double.tryParse(quantityController.text) ?? 0) *
+          (double.tryParse(priceController.text) ?? 0),
     };
   }
 
@@ -469,7 +582,6 @@ class ProduitTransfert {
         (double.tryParse(quantityController.text) ?? 0) > 0;
   }
 }
-
 
 // Modèle de données simplifié pour un transfert
 class TransfertData {
